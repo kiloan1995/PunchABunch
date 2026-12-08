@@ -1,0 +1,75 @@
+// Copyright Punch A Bunch.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "Core/PABTypes.h"
+#include "PABPlayerController.generated.h"
+
+class UInputAction;
+class UInputMappingContext;
+class UPABHUDWidget;
+class APABRider;
+
+UCLASS()
+class PUNCHABUNCH_API APABPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	APABPlayerController();
+
+	virtual void BeginPlay() override;
+	virtual void SetupInputComponent() override;
+	virtual void PlayerTick(float DeltaTime) override;
+
+	UFUNCTION(Server, Reliable) void ServerSetName(const FString& NewName);
+	UFUNCTION(Server, Reliable) void ServerRequestStart();
+	UFUNCTION(Server, Reliable) void ServerSetLobbyGadget(EPABGadget Gadget);
+
+	void SetMenuOpen(bool bOpen);
+	bool IsMenuOpen() const { return bMenuOpen; }
+	bool IsScoreboardHeld() const { return bScoreboardHeld; }
+	void LeaveGame();
+
+private:
+	APABRider* GetRider() const;
+	void UpdateSteering();
+	void UpdateSpectating();
+	void EnsureHUD();
+	void PushRiderInputs();
+
+	void OnAccelStarted() { bAccelHeld = true; }
+	void OnAccelCompleted() { bAccelHeld = false; }
+	void OnDecelStarted() { bDecelHeld = true; }
+	void OnDecelCompleted() { bDecelHeld = false; }
+	void OnBoostStarted() { bBoostHeld = true; }
+	void OnBoostCompleted() { bBoostHeld = false; }
+	void OnPrimaryStarted();
+	void OnPrimaryCompleted();
+	void OnSecondaryStarted();
+	void OnSecondaryCompleted();
+	void OnStart();
+	void OnMenu();
+	void OnScoresStarted() { bScoreboardHeld = true; }
+	void OnScoresCompleted() { bScoreboardHeld = false; }
+	void OnGadget1() { ServerSetLobbyGadget(EPABGadget::Magnet); }
+	void OnGadget2() { ServerSetLobbyGadget(EPABGadget::Glove); }
+	void OnGadget3() { ServerSetLobbyGadget(EPABGadget::Lance); }
+
+	UInputAction* MakeAction(const TCHAR* Name, std::initializer_list<FKey> Keys);
+
+	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> Actions;
+	UPROPERTY(Transient) TObjectPtr<UPABHUDWidget> HUDWidget;
+
+	bool bAccelHeld = false;
+	bool bDecelHeld = false;
+	bool bBoostHeld = false;
+	bool bPrimaryHeld = false;
+	bool bSecondaryHeld = false;
+	bool bMenuOpen = false;
+	bool bScoreboardHeld = false;
+	bool bNameSent = false;
+	TWeakObjectPtr<AActor> SpectateTarget;
+};

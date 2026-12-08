@@ -1,0 +1,286 @@
+// Copyright Punch A Bunch.
+#include "Player/PABPlayerController.h"
+
+#include "Blueprint/UserWidget.h"
+#include "Core/PABGameInstance.h"
+#include "Core/PABGameMode.h"
+#include "Core/PABGameState.h"
+#include "Core/PABPlayerState.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "EngineUtils.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Player/PABRider.h"
+#include "UI/PABHUDWidget.h"
+
+APABPlayerController::APABPlayerController()
+{
+	bShowMouseCursor = true;
+	DefaultMouseCursor = EMouseCursor::Crosshairs;
+	bEnableClickEvents = false;
+	bEnableMouseOverEvents = false;
+}
+
+APABRider* APABPlayerController::GetRider() const
+{
+	return Cast<APABRider>(GetPawn());
+}
+
+UInputAction* APABPlayerController::MakeAction(const TCHAR* Name, std::initializer_list<FKey> Keys)
+{
+	UInputAction* Action = NewObject<UInputAction>(this, Name);
+	Action->ValueType = EInputActionValueType::Boolean;
+	for (const FKey& Key : Keys)
+	{
+		Mapping->MapKey(Action, Key);
+	}
+	Actions.Add(Action);
+	return Action;
+}
+
+void APABPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+
+	Mapping = NewObject<UInputMappingContext>(this, TEXT("PAB_Mapping"));
+	Actions.Reset();
+	UInputAction* Accel = MakeAction(TEXT("IA_Accelerate"), { EKeys::W, EKeys::Up });
+	UInputAction* Decel = MakeAction(TEXT("IA_Decelerate"), { EKeys::S, EKeys::Down });
+	UInputAction* Boost = MakeAction(TEXT("IA_Boost"), { EKeys::SpaceBar, EKeys::LeftShift });
+	UInputAction* Primary = MakeAction(TEXT("IA_Primary"), { EKeys::LeftMouseButton });
+	UInputAction* Secondary = MakeAction(TEXT("IA_Secondary"), { EKeys::RightMouseButton });
+	UInputAction* Start = MakeAction(TEXT("IA_Start"), { EKeys::Enter });
+	UInputAction* Menu = MakeAction(TEXT("IA_Menu"), { EKeys::Escape });
+	UInputAction* Scores = MakeAction(TEXT("IA_Scores"), { EKeys::Tab });
+	UInputAction* G1 = MakeAction(TEXT("IA_Gadget1"), { EKeys::One });
+	UInputAction* G2 = MakeAction(TEXT("IA_Gadget2"), { EKeys::Two });
+	UInputAction* G3 = MakeAction(TEXT("IA_Gadget3"), { EKeys::Three });
+
+	if (UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(InputComponent))
+	{
+		EIC->BindAction(Accel, ETriggerEvent::Started, this, &APABPlayerController::OnAccelStarted);
+		EIC->BindAction(Accel, ETriggerEvent::Completed, this, &APABPlayerController::OnAccelCompleted);
+		EIC->BindAction(Decel, ETriggerEvent::Started, this, &APABPlayerController::OnDecelStarted);
+		EIC->BindAction(Decel, ETriggerEvent::Completed, this, &APABPlayerController::OnDecelCompleted);
+		EIC->BindAction(Boost, ETriggerEvent::Started, this, &APABPlayerController::OnBoostStarted);
+		EIC->BindAction(Boost, ETriggerEvent::Completed, this, &APABPlayerController::OnBoostCompleted);
+		EIC->BindAction(Primary, ETriggerEvent::Started, this, &APABPlayerController::OnPrimaryStarted);
+		EIC->BindAction(Primary, ETriggerEvent::Completed, this, &APABPlayerController::OnPrimaryCompleted);
+		EIC->BindAction(Secondary, ETriggerEvent::Started, this, &APABPlayerController::OnSecondaryStarted);
+		EIC->BindAction(Secondary, ETriggerEvent::Completed, this, &APABPlayerController::OnSecondaryCompleted);
+		EIC->BindAction(Start, ETriggerEvent::Started, this, &APABPlayerController::OnStart);
+		EIC->BindAction(Menu, ETriggerEvent::Started, this, &APABPlayerController::OnMenu);
+		EIC->BindAction(Scores, ETriggerEvent::Started, this, &APABPlayerController::OnScoresStarted);
+		EIC->BindAction(Scores, ETriggerEvent::Completed, this, &APABPlayerController::OnScoresCompleted);
+		EIC->BindAction(G1, ETriggerEvent::Started, this, &APABPlayerController::OnGadget1);
+		EIC->BindAction(G2, ETriggerEvent::Started, this, &APABPlayerController::OnGadget2);
+		EIC->BindAction(G3, ETriggerEvent::Started, this, &APABPlayerController::OnGadget3);
+	}
+}
+
+void APABPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	{
+		Subsystem->ClearAllMappings();
+		Subsystem->AddMappingContext(Mapping, 0);
+	}
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(Mode);
+	EnsureHUD();
+}
+
+void APABPlayerController::EnsureHUD()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (!HUDWidget)
+	{
+		HUDWidget = CreateWidget<UPABHUDWidget>(this, UPABHUDWidget::StaticClass());
+	}
+	if (HUDWidget && !HUDWidget->IsInViewport())
+	{
+		HUDWidget->AddToViewport(0);
+	}
+}
+
+void APABPlayerController::ServerSetName_Implementation(const FString& NewName)
+{
+	FString Clean = NewName.Left(16).TrimStartAndEnd();
+	if (!Clean.IsEmpty() && PlayerState)
+	{
+		PlayerState->SetPlayerName(Clean);
+	}
+}
+
+void APABPlayerController::ServerRequestStart_Implementation()
+{
+	if (APABGameMode* GM = GetWorld()->GetAuthGameMode<APABGameMode>())
+	{
+		GM->RequestStartMatch(this);
+	}
+}
+
+void APABPlayerController::ServerSetLobbyGadget_Implementation(EPABGadget Gadget)
+{
+	if (APABGameMode* GM = GetWorld()->GetAuthGameMode<APABGameMode>())
+	{
+		GM->RequestLobbyGadget(this, Gadget);
+	}
+}
+
+void APABPlayerController::OnPrimaryStarted()
+{
+	if (bMenuOpen) { return; }
+	bPrimaryHeld = true;
+	if (APABRider* R = GetRider()) { R->GadgetInput(true, true); }
+}
+
+void APABPlayerController::OnPrimaryCompleted()
+{
+	if (!bPrimaryHeld) { return; }
+	bPrimaryHeld = false;
+	if (APABRider* R = GetRider()) { R->GadgetInput(true, false); }
+}
+
+void APABPlayerController::OnSecondaryStarted()
+{
+	if (bMenuOpen) { return; }
+	bSecondaryHeld = true;
+	if (APABRider* R = GetRider()) { R->GadgetInput(false, true); }
+}
+
+void APABPlayerController::OnSecondaryCompleted()
+{
+	if (!bSecondaryHeld) { return; }
+	bSecondaryHeld = false;
+	if (APABRider* R = GetRider()) { R->GadgetInput(false, false); }
+}
+
+void APABPlayerController::OnStart()
+{
+	ServerRequestStart();
+}
+
+void APABPlayerController::OnMenu()
+{
+	SetMenuOpen(!bMenuOpen);
+}
+
+void APABPlayerController::SetMenuOpen(bool bOpen)
+{
+	bMenuOpen = bOpen;
+	if (bOpen)
+	{
+		bAccelHeld = bDecelHeld = bBoostHeld = false;
+		OnPrimaryCompleted();
+		OnSecondaryCompleted();
+	}
+}
+
+void APABPlayerController::LeaveGame()
+{
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->LeaveToMenu();
+	}
+}
+
+void APABPlayerController::PushRiderInputs()
+{
+	if (APABRider* R = GetRider())
+	{
+		R->SetThrottle(bAccelHeld && !bMenuOpen, bDecelHeld && !bMenuOpen);
+		R->SetBoost(bBoostHeld && !bMenuOpen);
+	}
+}
+
+void APABPlayerController::UpdateSteering()
+{
+	APABRider* R = GetRider();
+	if (!R || bMenuOpen || R->IsDead())
+	{
+		return;
+	}
+	FVector WorldLoc, WorldDir;
+	if (!DeprojectMousePositionToWorld(WorldLoc, WorldDir) || FMath::Abs(WorldDir.Z) < KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+	const FVector PawnLoc = R->GetActorLocation();
+	const float T = (PawnLoc.Z - WorldLoc.Z) / WorldDir.Z;
+	if (T <= 0.f)
+	{
+		return;
+	}
+	const FVector Cursor = WorldLoc + WorldDir * T;
+	const FVector To = Cursor - PawnLoc;
+	if (To.Size2D() > 60.f)
+	{
+		SetControlRotation(FRotator(0.f, To.Rotation().Yaw, 0.f));
+	}
+}
+
+void APABPlayerController::UpdateSpectating()
+{
+	APABRider* R = GetRider();
+	const APABPlayerState* PS = GetPlayerState<APABPlayerState>();
+	const APABGameState* GS = GetWorld()->GetGameState<APABGameState>();
+	const bool bEliminated = R && R->IsDead() && PS && PS->Lives <= 0 && GS && GS->Phase != EPABPhase::Lobby;
+	if (bEliminated)
+	{
+		APABRider* Current = Cast<APABRider>(SpectateTarget.Get());
+		if (!Current || Current->IsDead())
+		{
+			for (TActorIterator<APABRider> It(GetWorld()); It; ++It)
+			{
+				if (*It != R && It->IsAlive())
+				{
+					SpectateTarget = *It;
+					SetViewTargetWithBlend(*It, 0.6f, VTBlend_EaseInOut, 2.f);
+					break;
+				}
+			}
+		}
+	}
+	else if (R && GetViewTarget() != R)
+	{
+		SpectateTarget.Reset();
+		SetViewTargetWithBlend(R, 0.3f);
+	}
+}
+
+void APABPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (!bNameSent && PlayerState)
+	{
+		bNameSent = true;
+		if (const UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+		{
+			ServerSetName(GI->PlayerName);
+		}
+	}
+	EnsureHUD();
+	UpdateSteering();
+	PushRiderInputs();
+	UpdateSpectating();
+	if (HUDWidget)
+	{
+		HUDWidget->UpdateHUD(DeltaTime);
+	}
+}

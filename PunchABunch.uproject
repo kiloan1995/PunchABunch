@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "",
+	"Description": "Punch A Bunch - a cozy wizard broomstick brawler",
 	"Modules": [
 		{
 			"Name": "PunchABunch",
@@ -17,6 +17,12 @@
 			"TargetAllowList": [
 				"Editor"
 			]
-		}
+		},
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "OnlineSubsystem", "Enabled": true },
+		{ "Name": "OnlineSubsystemNull", "Enabled": true },
+		{ "Name": "OnlineSubsystemUtils", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true }
 	]
 }
