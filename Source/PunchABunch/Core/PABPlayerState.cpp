@@ -14,6 +14,7 @@ void APABPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APABPlayerState, Bonks);
 	DOREPLIFETIME(APABPlayerState, HazardDeaths);
 	DOREPLIFETIME(APABPlayerState, bIsHost);
+	DOREPLIFETIME(APABPlayerState, bReady);
 }
 
 void APABPlayerState::CopyProperties(APlayerState* PlayerState)
@@ -29,6 +30,7 @@ void APABPlayerState::CopyProperties(APlayerState* PlayerState)
 		Target->Bonks = Bonks;
 		Target->HazardDeaths = HazardDeaths;
 		Target->bIsHost = bIsHost;
+		Target->bReady = false;
 	}
 }
 

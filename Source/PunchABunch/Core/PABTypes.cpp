@@ -47,4 +47,20 @@ namespace PAB
 		default:                 return FString();
 		}
 	}
+
+	FString GetArenaName(EPABArenaTheme Arena)
+	{
+		return Arena == EPABArenaTheme::Greenhouse ? TEXT("Sunflower Greenhouse") : TEXT("Moonlit Clocktower");
+	}
+
+	FString GetRotationName(EPABArenaRotation Rotation)
+	{
+		switch (Rotation)
+		{
+		case EPABArenaRotation::Alternate:      return TEXT("Alternate arenas");
+		case EPABArenaRotation::GreenhouseOnly: return TEXT("Greenhouse only");
+		case EPABArenaRotation::ClocktowerOnly: return TEXT("Clocktower only");
+		default:                                return TEXT("?");
+		}
+	}
 }

@@ -19,17 +19,17 @@ public:
 	// ---------- Movement ----------
 	/** Absolute Z the riders hover at (arena floor top is Z = 0). */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float HoverHeight = 130.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Movement") float MinSpeed = 250.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float MaxSpeed = 1050.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Acceleration = 900.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Deceleration = 1300.f;
-	/** Turn rate (deg/s) at minimum speed. */
+	/** Automatic braking when W is released. */
+	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Deceleration = 900.f;
+	/** Turn rate (deg/s) when standing still. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float TurnRateSlow = 260.f;
 	/** Turn rate (deg/s) at maximum speed. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float TurnRateFast = 130.f;
 	/** How fast sideways drift (and knockback) bleeds off. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Grip = 3.f;
-	/** How fast speed recovers when below MinSpeed (e.g. after being knocked backwards). */
+	/** How fast backward drift (e.g. after being knocked backwards) fades out. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float SpeedRecovery = 2.f;
 	/** Restitution when bouncing off solid props or other riders. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float BounceRestitution = 0.6f;
@@ -50,9 +50,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float CountdownTime = 3.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float RoundEndTime = 4.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float MatchEndTime = 8.f;
-	/** After this many seconds of a round the arena rim starts crumbling. */
-	UPROPERTY(Config, EditAnywhere, Category = "Rules") float SuddenDeathTime = 90.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Rules") float CrumbleDuration = 60.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float KillCreditTime = 4.f;
 
 	// ---------- Magnet ----------
@@ -93,4 +90,18 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Hazards") float BrambleImpulse = 1400.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Hazards") float ToadstoolImpulse = 2300.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Hazards") float PortalCooldown = 1.f;
+
+	// ---------- Burning barrel ----------
+	/** Burn time before the blast is random between min and max. */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelFuseMin = 10.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelFuseMax = 15.f;
+	/** Fuse when set off by another barrel's explosion (chain reaction). */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelChainFuse = 0.6f;
+	/** Everyone inside this radius is killed. */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelBlastRadius = 350.f;
+	/** Riders between the blast radius and this radius are knocked away. */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelShoveRadius = 750.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelShoveImpulse = 1900.f;
+	/** Seconds until an exploded barrel reappears (0 = only at the next round). */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelRespawnTime = 20.f;
 };

@@ -12,6 +12,7 @@ class UProgressBar;
 class UTextBlock;
 class UVerticalBox;
 class APABPlayerState;
+class UPABOptionsWidget;
 
 /** In-game HUD: player cards with hat-lives, banner, gadget badge, boost, scoreboard, pause menu. */
 UCLASS()
@@ -61,6 +62,9 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> ScoreTitle;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> AwardsText;
 	UPROPERTY(Transient) TObjectPtr<UBorder> PausePanel;
+	UPROPERTY(Transient) TObjectPtr<UPABOptionsWidget> OptionsWidget;
+	bool bOptionsOpen = false;
+	int32 LastCountdownBeat = -1;
 
 	FCard Cards[MaxCards];
 	FScoreRow ScoreRows[MaxCards + 1];

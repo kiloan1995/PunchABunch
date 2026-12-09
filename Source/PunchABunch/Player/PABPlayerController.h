@@ -41,8 +41,6 @@ private:
 
 	void OnAccelStarted() { bAccelHeld = true; }
 	void OnAccelCompleted() { bAccelHeld = false; }
-	void OnDecelStarted() { bDecelHeld = true; }
-	void OnDecelCompleted() { bDecelHeld = false; }
 	void OnBoostStarted() { bBoostHeld = true; }
 	void OnBoostCompleted() { bBoostHeld = false; }
 	void OnPrimaryStarted();
@@ -64,7 +62,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UPABHUDWidget> HUDWidget;
 
 	bool bAccelHeld = false;
-	bool bDecelHeld = false;
 	bool bBoostHeld = false;
 	bool bPrimaryHeld = false;
 	bool bSecondaryHeld = false;

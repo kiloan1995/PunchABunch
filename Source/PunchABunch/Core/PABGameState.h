@@ -23,9 +23,9 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) EPABGadget CurrentGadget = EPABGadget::Glove;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 RoundNumber = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 RoundsToWin = 3;
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 LivesPerRound = 3;
 	UPROPERTY(Replicated, BlueprintReadOnly) TObjectPtr<APABPlayerState> RoundWinner;
 	UPROPERTY(Replicated, BlueprintReadOnly) FString ArenaName;
-	UPROPERTY(Replicated, BlueprintReadOnly) bool bSuddenDeath = false;
 
 	float GetPhaseTimeLeft() const;
 	void GetSortedPlayers(TArray<APABPlayerState*>& Out) const;

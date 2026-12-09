@@ -22,6 +22,8 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 Bonks = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 HazardDeaths = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bIsHost = false;
+	/** Lobby: ready to start. */
+	UPROPERTY(Replicated, BlueprintReadOnly) bool bReady = false;
 
 	bool IsEliminated() const { return Lives <= 0; }
 	void ResetMatchStats();

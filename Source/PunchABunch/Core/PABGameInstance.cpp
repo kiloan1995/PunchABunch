@@ -1,7 +1,11 @@
 // Copyright Punch A Bunch.
 #include "Core/PABGameInstance.h"
 
+#include "Components/AudioComponent.h"
+#include "Core/PABGameUserSettings.h"
+#include "Core/PABTuning.h"
 #include "Engine/Engine.h"
+#include "FX/PABAudio.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "OnlineSessionSettings.h"
@@ -9,6 +13,7 @@
 #include "OnlineSubsystemUtils.h"
 
 const FString UPABGameInstance::MenuMap = TEXT("/Game/PAB/Maps/L_MainMenu");
+const FString UPABGameInstance::LobbyMap = TEXT("/Game/PAB/Maps/L_Lobby");
 const FString UPABGameInstance::FirstArenaMap = TEXT("/Game/PAB/Maps/L_Greenhouse");
 const FString UPABGameInstance::SecondArenaMap = TEXT("/Game/PAB/Maps/L_Clocktower");
 
@@ -18,10 +23,25 @@ void UPABGameInstance::Init()
 {
 	Super::Init();
 	PlayerName = FString::Printf(TEXT("Wizard%03d"), FMath::RandRange(1, 999));
+	CurrentMusic = EPABMusic::None;
+	const UPABTuning* T = UPABTuning::Get();
+	MatchSettings.RoundsToWin = T->RoundsToWin;
+	MatchSettings.LivesPerRound = T->LivesPerRound;
+	// Test helper: -PABRoundsToWin=1 for quick matches.
+	FParse::Value(FCommandLine::Get(), TEXT("PABRoundsToWin="), MatchSettings.RoundsToWin);
 	if (GEngine)
 	{
 		GEngine->OnNetworkFailure().AddUObject(this, &UPABGameInstance::HandleNetworkFailure);
 		GEngine->OnTravelFailure().AddUObject(this, &UPABGameInstance::HandleTravelFailure);
+	}
+}
+
+void UPABGameInstance::OnStart()
+{
+	Super::OnStart();
+	if (const UPABGameUserSettings* Settings = UPABGameUserSettings::Get())
+	{
+		Settings->ApplyAudio(this);
 	}
 }
 
@@ -44,8 +64,71 @@ IOnlineSessionPtr UPABGameInstance::GetSessions() const
 void UPABGameInstance::StartListenServer()
 {
 	bMatchInProgress = false;
+	bFromLobby = false;
 	RoundIndex = 0;
-	UGameplayStatics::OpenLevel(GetWorld(), FName(*FirstArenaMap), true, TEXT("listen"));
+	UGameplayStatics::OpenLevel(GetWorld(), FName(*LobbyMap), true, TEXT("listen"));
+}
+
+FString UPABGameInstance::GetArenaMap(EPABArenaTheme Arena)
+{
+	return Arena == EPABArenaTheme::Greenhouse ? FirstArenaMap : SecondArenaMap;
+}
+
+FString UPABGameInstance::GetArenaMapForRound(int32 Round) const
+{
+	switch (MatchSettings.Rotation)
+	{
+	case EPABArenaRotation::GreenhouseOnly: return FirstArenaMap;
+	case EPABArenaRotation::ClocktowerOnly: return SecondArenaMap;
+	default:
+	{
+		const bool bFirst = (Round % 2 == 0);
+		const EPABArenaTheme Other = MatchSettings.FirstArena == EPABArenaTheme::Greenhouse ? EPABArenaTheme::Clocktower : EPABArenaTheme::Greenhouse;
+		return GetArenaMap(bFirst ? MatchSettings.FirstArena : Other);
+	}
+	}
+}
+
+void UPABGameInstance::PlayMusic(EPABMusic Music)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (Music == CurrentMusic && MusicComponent && MusicComponent->IsPlaying())
+	{
+		RefreshMusicVolume();
+		return;
+	}
+	if (MusicComponent)
+	{
+		MusicComponent->FadeOut(1.f, 0.f);
+		MusicComponent = nullptr;
+	}
+	CurrentMusic = Music;
+	USoundBase* Sound = PABAudio::GetMusic(Music);
+	if (!Sound)
+	{
+		return;
+	}
+	const UPABGameUserSettings* Settings = UPABGameUserSettings::Get();
+	const float Volume = Settings ? Settings->MusicVolume : 0.6f;
+	MusicComponent = UGameplayStatics::CreateSound2D(World, Sound, FMath::Max(Volume, 0.001f), 1.f, 0.f, nullptr, true, false);
+	if (MusicComponent)
+	{
+		MusicComponent->bIsUISound = true; // keep playing while paused / during travel
+		MusicComponent->FadeIn(1.5f, FMath::Max(Volume, 0.001f));
+	}
+}
+
+void UPABGameInstance::RefreshMusicVolume()
+{
+	if (MusicComponent)
+	{
+		const UPABGameUserSettings* Settings = UPABGameUserSettings::Get();
+		MusicComponent->SetVolumeMultiplier(FMath::Max(Settings ? Settings->MusicVolume : 0.6f, 0.001f));
+	}
 }
 
 void UPABGameInstance::HostGame()
@@ -193,6 +276,7 @@ void UPABGameInstance::JoinByAddress(const FString& Address)
 void UPABGameInstance::LeaveToMenu()
 {
 	bMatchInProgress = false;
+	bFromLobby = false;
 	RoundIndex = 0;
 	if (IOnlineSessionPtr Sessions = GetSessions())
 	{

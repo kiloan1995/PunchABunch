@@ -8,7 +8,11 @@
 class UEditableTextBox;
 class UTextBlock;
 class UVerticalBox;
+class UWidgetSwitcher;
+class UPABOptionsWidget;
+class UPABButton;
 
+/** Main menu with pages: Main (Play / Options / Quit), Play (host, LAN browser, join by IP) and Options. */
 UCLASS()
 class PUNCHABUNCH_API UPABMainMenuWidget : public UUserWidget
 {
@@ -19,14 +23,22 @@ public:
 	virtual void NativeDestruct() override;
 
 private:
+	enum EPage { PageMain = 0, PagePlay = 1, PageOptions = 2 };
+
 	void Build();
+	UWidget* BuildMainPage();
+	UWidget* BuildPlayPage();
+	void ShowPage(int32 Page);
 	void RebuildServerList();
 	void CommitName();
 	class UPABGameInstance* GetGI() const;
 
+	UPROPERTY(Transient) TObjectPtr<UWidgetSwitcher> Pages;
+	UPROPERTY(Transient) TObjectPtr<UPABOptionsWidget> Options;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> NameBox;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> AddressBox;
 	UPROPERTY(Transient) TObjectPtr<UVerticalBox> ServerList;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusText;
+	UPROPERTY(Transient) TObjectPtr<UPABButton> RefreshButton;
 	FDelegateHandle ListHandle;
 };

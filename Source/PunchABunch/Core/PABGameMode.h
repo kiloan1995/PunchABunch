@@ -51,9 +51,11 @@ protected:
 	void ReturnToLobby();
 	void RespawnRider(APABRider* Rider);
 	void RespawnEveryone();
+	void ResetBarrels();
 	void AssignColor(APABPlayerState* PS);
 	AActor* PickSpawn(const AController* For) const;
 	float Now() const;
+	int32 GetLivesPerRound() const;
 
 	APABGameState* GetPABGameState() const;
 	UPABGameInstance* GetPABGameInstance() const;

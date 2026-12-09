@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/PABGameMode.h"
 #include "Core/PABTuning.h"
+#include "FX/PABAudio.h"
 #include "FX/PABBurstActor.h"
 #include "FX/PABParticles.h"
 #include "FX/PABVisuals.h"
@@ -157,6 +158,7 @@ void APABBramble::OnRiderTouch(APABRider* Rider)
 void APABBramble::MulticastPrick_Implementation(FVector_NetQuantize Where, int32 Count)
 {
 	FXTime = 0.f;
+	PABAudio::Play(this, EPABSfx::Prick, 0.9f, 0.1f);
 	APABBurstActor::Spawn(GetWorld(), Where, { FLinearColor(0.4f, 1.f, 0.2f), FLinearColor(1.f, 0.2f, 0.4f) }, 8, 400.f, 14.f, 0.5f, -300.f);
 }
 
@@ -217,6 +219,7 @@ void APABToadstool::OnRiderTouch(APABRider* Rider)
 void APABToadstool::MulticastBoing_Implementation()
 {
 	FXTime = 0.f;
+	PABAudio::Play(this, EPABSfx::Boing, 1.f, 0.1f);
 }
 
 void APABToadstool::Tick(float DeltaSeconds)
@@ -303,6 +306,7 @@ void APABPortal::OnRiderTouch(APABRider* Rider)
 void APABPortal::MulticastWhoosh_Implementation()
 {
 	FXTime = 0.f;
+	PABAudio::Play(this, EPABSfx::Portal, 0.6f);
 	APABBurstActor::Spawn(GetWorld(), GetActorLocation(), { PortalColor, FLinearColor::White }, 14, 450.f, 16.f, 0.6f, 0.f);
 }
 

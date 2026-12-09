@@ -8,6 +8,8 @@
 #include "PABGameInstance.generated.h"
 
 class FOnlineSessionSearch;
+class UAudioComponent;
+enum class EPABMusic : uint8;
 
 USTRUCT()
 struct FPABServerEntry
@@ -27,15 +29,20 @@ class PUNCHABUNCH_API UPABGameInstance : public UGameInstance
 
 public:
 	static const FString MenuMap;
+	static const FString LobbyMap;
 	static const FString FirstArenaMap;
 	static const FString SecondArenaMap;
 	static constexpr int32 MaxPlayers = 8;
 
 	virtual void Init() override;
 	virtual void Shutdown() override;
+	virtual void OnStart() override;
 
 	// Match progress (server side)
 	bool bMatchInProgress = false;
+	/** The running match was started from the lobby screen and returns there when it ends. */
+	bool bFromLobby = false;
+	UPROPERTY() FPABMatchSettings MatchSettings;
 	int32 RoundIndex = 0;
 	EPABGadget LobbyGadget = EPABGadget::Glove;
 
@@ -53,6 +60,14 @@ public:
 	void JoinByAddress(const FString& Address);
 	void LeaveToMenu();
 
+	static FString GetArenaMap(EPABArenaTheme Arena);
+	/** Map for the given round index according to the host's rotation setting. */
+	FString GetArenaMapForRound(int32 Round) const;
+
+	// Music (local)
+	void PlayMusic(EPABMusic Music);
+	void RefreshMusicVolume();
+
 private:
 	IOnlineSessionPtr GetSessions() const;
 	void StartListenServer();
@@ -61,6 +76,9 @@ private:
 	void OnJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
+
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicComponent;
+	EPABMusic CurrentMusic;
 
 	TSharedPtr<FOnlineSessionSearch> Search;
 	FDelegateHandle CreateHandle;

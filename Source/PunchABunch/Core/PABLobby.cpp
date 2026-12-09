@@ -1,0 +1,337 @@
+// Copyright Punch A Bunch.
+#include "Core/PABLobby.h"
+
+#include "Camera/CameraActor.h"
+#include "Core/PABGameInstance.h"
+#include "Core/PABPlayerState.h"
+#include "Core/PABTuning.h"
+#include "EngineUtils.h"
+#include "FX/PABAudio.h"
+#include "Net/UnrealNetwork.h"
+#include "SocketSubsystem.h"
+#include "UI/PABLobbyWidget.h"
+
+// ============================================================================ Game mode
+
+APABLobbyGameMode::APABLobbyGameMode()
+{
+	DefaultPawnClass = nullptr;
+	PlayerControllerClass = APABLobbyPlayerController::StaticClass();
+	PlayerStateClass = APABPlayerState::StaticClass();
+	GameStateClass = APABLobbyGameState::StaticClass();
+	bStartPlayersAsSpectators = true;
+	bUseSeamlessTravel = true;
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void APABLobbyGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	// Test helper: -PABAutoStart starts as soon as 2+ wizards are in and everyone is ready.
+	static const bool bAutoStart = FParse::Param(FCommandLine::Get(), TEXT("PABAutoStart"));
+	static bool bAutoStarted = false;
+	if (bAutoStart && !bAutoStarted && GameState->PlayerArray.Num() >= 2 && AreAllGuestsReady())
+	{
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (APlayerController* PC = It->Get(); PC && PC->IsLocalController())
+			{
+				bAutoStarted = true;
+				StartMatch(PC);
+				break;
+			}
+		}
+	}
+}
+
+void APABLobbyGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	APABLobbyGameState* GS = GetGameState<APABLobbyGameState>();
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->bMatchInProgress = false;
+		GI->bFromLobby = false;
+		GI->RoundIndex = 0;
+		GS->Settings = GI->MatchSettings;
+	}
+
+	// Show the host's LAN address so friends can join by IP.
+	if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+	{
+		bool bCanBindAll = false;
+		const TSharedRef<FInternetAddr> Addr = Sockets->GetLocalHostAddr(*GLog, bCanBindAll);
+		if (Addr->IsValid())
+		{
+			GS->HostAddress = Addr->ToString(false);
+		}
+	}
+}
+
+bool APABLobbyGameMode::IsColorTaken(int32 Index, const APABPlayerState* Except) const
+{
+	for (APlayerState* PS : GameState->PlayerArray)
+	{
+		const APABPlayerState* P = Cast<APABPlayerState>(PS);
+		if (P && P != Except && P->ColorIndex == Index)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void APABLobbyGameMode::GenericPlayerInitialization(AController* C)
+{
+	Super::GenericPlayerInitialization(C);
+	APlayerController* PC = Cast<APlayerController>(C);
+	APABPlayerState* PS = C ? C->GetPlayerState<APABPlayerState>() : nullptr;
+	if (!PS)
+	{
+		return;
+	}
+	PS->bIsHost = PC && PC->IsLocalController();
+	PS->bReady = false;
+	PS->Lives = UPABTuning::Get()->LivesPerRound;
+	if (IsColorTaken(PS->ColorIndex, PS))
+	{
+		for (int32 i = 0; i < PAB::NumHouses; ++i)
+		{
+			if (!IsColorTaken(i, PS))
+			{
+				PS->ColorIndex = i;
+				break;
+			}
+		}
+	}
+}
+
+void APABLobbyGameMode::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+}
+
+void APABLobbyGameMode::SetReady(APlayerController* PC, bool bReady)
+{
+	if (APABPlayerState* PS = PC ? PC->GetPlayerState<APABPlayerState>() : nullptr)
+	{
+		PS->bReady = bReady;
+	}
+}
+
+void APABLobbyGameMode::CycleColor(APlayerController* PC, int32 Dir)
+{
+	APABPlayerState* PS = PC ? PC->GetPlayerState<APABPlayerState>() : nullptr;
+	if (!PS)
+	{
+		return;
+	}
+	const int32 Step = Dir >= 0 ? 1 : -1;
+	int32 Index = PS->ColorIndex;
+	for (int32 i = 0; i < PAB::NumHouses; ++i)
+	{
+		Index = (Index + Step + PAB::NumHouses) % PAB::NumHouses;
+		if (!IsColorTaken(Index, PS))
+		{
+			PS->ColorIndex = Index;
+			return;
+		}
+	}
+}
+
+void APABLobbyGameMode::ChangeSetting(APlayerController* PC, EPABLobbySetting Setting, int32 Dir)
+{
+	APABLobbyGameState* GS = GetGameState<APABLobbyGameState>();
+	if (!PC || !PC->IsLocalController() || GS->bStarting)
+	{
+		return; // host only
+	}
+	FPABMatchSettings& S = GS->Settings;
+	switch (Setting)
+	{
+	case EPABLobbySetting::RoundsToWin:
+		S.RoundsToWin = FMath::Clamp(S.RoundsToWin + Dir, 1, 9);
+		break;
+	case EPABLobbySetting::Lives:
+		S.LivesPerRound = FMath::Clamp(S.LivesPerRound + Dir, 1, 5);
+		break;
+	case EPABLobbySetting::FirstArena:
+		S.FirstArena = S.FirstArena == EPABArenaTheme::Greenhouse ? EPABArenaTheme::Clocktower : EPABArenaTheme::Greenhouse;
+		break;
+	case EPABLobbySetting::Rotation:
+	{
+		const int32 Count = 3;
+		S.Rotation = static_cast<EPABArenaRotation>((static_cast<int32>(S.Rotation) + Dir + Count) % Count);
+		break;
+	}
+	}
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->MatchSettings = S;
+	}
+}
+
+bool APABLobbyGameMode::AreAllGuestsReady() const
+{
+	for (APlayerState* PS : GameState->PlayerArray)
+	{
+		const APABPlayerState* P = Cast<APABPlayerState>(PS);
+		if (P && !P->bIsHost && !P->bReady)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void APABLobbyGameMode::StartMatch(APlayerController* PC)
+{
+	APABLobbyGameState* GS = GetGameState<APABLobbyGameState>();
+	if (!PC || !PC->IsLocalController() || GS->bStarting || !AreAllGuestsReady())
+	{
+		return;
+	}
+	UPABGameInstance* GI = GetGameInstance<UPABGameInstance>();
+	if (!GI)
+	{
+		return;
+	}
+	GS->bStarting = true;
+	GI->MatchSettings = GS->Settings;
+	GI->bMatchInProgress = true;
+	GI->bFromLobby = true;
+	GI->RoundIndex = 0;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
+		{
+			P->ResetMatchStats();
+			P->Lives = GS->Settings.LivesPerRound;
+		}
+	}
+	GetWorld()->ServerTravel(GI->GetArenaMapForRound(0) + TEXT("?listen"), false);
+}
+
+// ============================================================================ Game state
+
+void APABLobbyGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(APABLobbyGameState, Settings);
+	DOREPLIFETIME(APABLobbyGameState, HostAddress);
+	DOREPLIFETIME(APABLobbyGameState, bStarting);
+}
+
+// ============================================================================ Player controller
+
+APABLobbyPlayerController::APABLobbyPlayerController()
+{
+	bShowMouseCursor = true;
+	bAutoManageActiveCameraTarget = false;
+}
+
+void APABLobbyPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsLocalController())
+	{
+		return;
+	}
+	for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+	{
+		SetViewTarget(*It);
+		break;
+	}
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->PlayMusic(EPABMusic::Menu);
+	}
+	Widget = CreateWidget<UPABLobbyWidget>(this, UPABLobbyWidget::StaticClass());
+	if (Widget)
+	{
+		Widget->AddToViewport();
+		FInputModeUIOnly Mode;
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(Mode);
+	}
+}
+
+void APABLobbyPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (!bNameSent && PlayerState)
+	{
+		bNameSent = true;
+		if (const UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+		{
+			ServerSetName(GI->PlayerName);
+		}
+	}
+	// Test helper: -PABAutoReady marks this guest ready automatically.
+	if (!bAutoReadySent && FParse::Param(FCommandLine::Get(), TEXT("PABAutoReady")))
+	{
+		const APABPlayerState* PS = GetPlayerState<APABPlayerState>();
+		if (PS && !PS->bIsHost && !PS->bReady)
+		{
+			bAutoReadySent = true;
+			ServerSetReady(true);
+		}
+	}
+	if (Widget)
+	{
+		Widget->UpdateLobby();
+	}
+}
+
+void APABLobbyPlayerController::ServerSetName_Implementation(const FString& NewName)
+{
+	const FString Clean = NewName.Left(16).TrimStartAndEnd();
+	if (!Clean.IsEmpty() && PlayerState)
+	{
+		PlayerState->SetPlayerName(Clean);
+	}
+}
+
+void APABLobbyPlayerController::ServerSetReady_Implementation(bool bNewReady)
+{
+	if (APABLobbyGameMode* GM = GetWorld()->GetAuthGameMode<APABLobbyGameMode>())
+	{
+		GM->SetReady(this, bNewReady);
+	}
+}
+
+void APABLobbyPlayerController::ServerCycleColor_Implementation(int32 Dir)
+{
+	if (APABLobbyGameMode* GM = GetWorld()->GetAuthGameMode<APABLobbyGameMode>())
+	{
+		GM->CycleColor(this, Dir);
+	}
+}
+
+void APABLobbyPlayerController::ServerChangeSetting_Implementation(EPABLobbySetting Setting, int32 Dir)
+{
+	if (APABLobbyGameMode* GM = GetWorld()->GetAuthGameMode<APABLobbyGameMode>())
+	{
+		GM->ChangeSetting(this, Setting, Dir);
+	}
+}
+
+void APABLobbyPlayerController::ServerStartMatch_Implementation()
+{
+	if (APABLobbyGameMode* GM = GetWorld()->GetAuthGameMode<APABLobbyGameMode>())
+	{
+		GM->StartMatch(this);
+	}
+}
+
+void APABLobbyPlayerController::LeaveLobby()
+{
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->LeaveToMenu();
+	}
+}

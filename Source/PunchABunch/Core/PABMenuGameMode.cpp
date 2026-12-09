@@ -2,7 +2,9 @@
 #include "Core/PABMenuGameMode.h"
 
 #include "Camera/CameraActor.h"
+#include "Core/PABGameInstance.h"
 #include "EngineUtils.h"
+#include "FX/PABAudio.h"
 #include "UI/PABMainMenuWidget.h"
 
 APABMenuGameMode::APABMenuGameMode()
@@ -29,6 +31,10 @@ void APABMenuPlayerController::BeginPlay()
 	{
 		SetViewTarget(*It);
 		break;
+	}
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->PlayMusic(EPABMusic::Menu);
 	}
 	Menu = CreateWidget<UPABMainMenuWidget>(this, UPABMainMenuWidget::StaticClass());
 	if (Menu)

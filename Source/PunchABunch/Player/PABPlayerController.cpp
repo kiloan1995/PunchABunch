@@ -9,6 +9,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "EngineUtils.h"
+#include "FX/PABAudio.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Player/PABRider.h"
@@ -46,7 +47,6 @@ void APABPlayerController::SetupInputComponent()
 	Mapping = NewObject<UInputMappingContext>(this, TEXT("PAB_Mapping"));
 	Actions.Reset();
 	UInputAction* Accel = MakeAction(TEXT("IA_Accelerate"), { EKeys::W, EKeys::Up });
-	UInputAction* Decel = MakeAction(TEXT("IA_Decelerate"), { EKeys::S, EKeys::Down });
 	UInputAction* Boost = MakeAction(TEXT("IA_Boost"), { EKeys::SpaceBar, EKeys::LeftShift });
 	UInputAction* Primary = MakeAction(TEXT("IA_Primary"), { EKeys::LeftMouseButton });
 	UInputAction* Secondary = MakeAction(TEXT("IA_Secondary"), { EKeys::RightMouseButton });
@@ -61,8 +61,6 @@ void APABPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(Accel, ETriggerEvent::Started, this, &APABPlayerController::OnAccelStarted);
 		EIC->BindAction(Accel, ETriggerEvent::Completed, this, &APABPlayerController::OnAccelCompleted);
-		EIC->BindAction(Decel, ETriggerEvent::Started, this, &APABPlayerController::OnDecelStarted);
-		EIC->BindAction(Decel, ETriggerEvent::Completed, this, &APABPlayerController::OnDecelCompleted);
 		EIC->BindAction(Boost, ETriggerEvent::Started, this, &APABPlayerController::OnBoostStarted);
 		EIC->BindAction(Boost, ETriggerEvent::Completed, this, &APABPlayerController::OnBoostCompleted);
 		EIC->BindAction(Primary, ETriggerEvent::Started, this, &APABPlayerController::OnPrimaryStarted);
@@ -96,6 +94,10 @@ void APABPlayerController::BeginPlay()
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
 	EnsureHUD();
+	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	{
+		GI->PlayMusic(EPABMusic::Battle);
+	}
 }
 
 void APABPlayerController::EnsureHUD()
@@ -182,7 +184,7 @@ void APABPlayerController::SetMenuOpen(bool bOpen)
 	bMenuOpen = bOpen;
 	if (bOpen)
 	{
-		bAccelHeld = bDecelHeld = bBoostHeld = false;
+		bAccelHeld = bBoostHeld = false;
 		OnPrimaryCompleted();
 		OnSecondaryCompleted();
 	}
@@ -200,7 +202,7 @@ void APABPlayerController::PushRiderInputs()
 {
 	if (APABRider* R = GetRider())
 	{
-		R->SetThrottle(bAccelHeld && !bMenuOpen, bDecelHeld && !bMenuOpen);
+		R->SetThrottle(bAccelHeld && !bMenuOpen);
 		R->SetBoost(bBoostHeld && !bMenuOpen);
 	}
 }

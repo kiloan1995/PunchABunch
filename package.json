@@ -1,0 +1,9 @@
+{
+  "name": "punchabunch-tools",
+  "private": true,
+  "description": "Helper scripts for the Punch A Bunch Unreal project",
+  "scripts": {
+    "shrink-textures": "node Scripts/shrink-textures.mjs",
+    "shrink-textures:dry": "node Scripts/shrink-textures.mjs --dry-run"
+  }
+}

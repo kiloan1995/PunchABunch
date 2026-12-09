@@ -20,7 +20,7 @@ struct FPABHole
 
 /**
  * The floating arena: an elliptical island of rounded hex tiles (the only thing that counts as
- * "inside" for the out-of-bounds check), optional holes, sudden-death crumbling of the rim and
+ * "inside" for the out-of-bounds check), optional holes and
  * themed decor (flowers & lamps by day, lanterns, braziers, clocktower & fireflies at night).
  */
 UCLASS()
@@ -45,10 +45,7 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	/** Server: 0 = intact, 1 = everything gone. Rim tiles go first. */
-	void SetCrumble(float Alpha);
 
 private:
 	void Build();
@@ -60,23 +57,9 @@ private:
 	FVector EllipsePoint(float AngleRad, float Scale, float Z = 0.f) const;
 	bool IsInHole(const FVector2D& P, float Margin = 0.f) const;
 
-	UFUNCTION() void OnRep_Crumble();
-	void ApplyCrumble();
-
-	UPROPERTY(ReplicatedUsing = OnRep_Crumble) float CrumbleAlpha = 0.f;
-
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> TileMeshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> FlickerLights;
 
-	struct FTile
-	{
-		FTransform Transform;
-		float NormDist = 0.f;
-		int32 Mesh = 0;
-		int32 Instance = 0;
-		bool bCrumbled = false;
-	};
-	TArray<FTile> Tiles;
 	TArray<float> FlickerBase;
 	bool bBuiltAtRuntime = false;
 };

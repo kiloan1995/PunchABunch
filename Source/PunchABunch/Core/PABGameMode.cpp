@@ -2,6 +2,7 @@
 #include "Core/PABGameMode.h"
 
 #include "Arena/PABArenaIsland.h"
+#include "Arena/PABBurningBarrel.h"
 #include "Core/PABGameInstance.h"
 #include "Core/PABGameState.h"
 #include "Core/PABPlayerState.h"
@@ -38,6 +39,12 @@ UPABGameInstance* APABGameMode::GetPABGameInstance() const
 	return Cast<UPABGameInstance>(GetGameInstance());
 }
 
+int32 APABGameMode::GetLivesPerRound() const
+{
+	const UPABGameInstance* GI = GetPABGameInstance();
+	return FMath::Max(1, GI ? GI->MatchSettings.LivesPerRound : UPABTuning::Get()->LivesPerRound);
+}
+
 EPABGadget APABGameMode::GadgetForRound(int32 RoundIndex)
 {
 	return static_cast<EPABGadget>(FMath::Abs(RoundIndex) % static_cast<int32>(EPABGadget::MAX));
@@ -56,7 +63,8 @@ void APABGameMode::BeginPlay()
 	APABGameState* GS = GetPABGameState();
 	UPABGameInstance* GI = GetPABGameInstance();
 	const UPABTuning* T = UPABTuning::Get();
-	GS->RoundsToWin = T->RoundsToWin;
+	GS->RoundsToWin = GI ? FMath::Max(1, GI->MatchSettings.RoundsToWin) : T->RoundsToWin;
+	GS->LivesPerRound = GetLivesPerRound();
 	GS->ArenaName = Island ? Island->ArenaName : TEXT("Arena");
 
 	if (GI && GI->bMatchInProgress)
@@ -67,7 +75,7 @@ void APABGameMode::BeginPlay()
 		{
 			if (APABPlayerState* P = Cast<APABPlayerState>(PS))
 			{
-				P->Lives = T->LivesPerRound;
+				P->Lives = GetLivesPerRound();
 			}
 		}
 		// Extra time so every client finishes loading the arena.
@@ -77,6 +85,19 @@ void APABGameMode::BeginPlay()
 	{
 		GS->CurrentGadget = GI ? GI->LobbyGadget : EPABGadget::Glove;
 		SetPhase(EPABPhase::Lobby, 0.f);
+	}
+
+	// Test helper: -PABIgniteBarrels lights every barrel a few seconds after the map starts.
+	if (FParse::Param(FCommandLine::Get(), TEXT("PABIgniteBarrels")))
+	{
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			for (TActorIterator<APABBurningBarrel> It(GetWorld()); It; ++It)
+			{
+				It->Ignite(nullptr, 8.f);
+			}
+		}), 4.f, false);
 	}
 }
 
@@ -107,19 +128,6 @@ void APABGameMode::Tick(float DeltaSeconds)
 			BeginPlaying();
 		}
 		break;
-	case EPABPhase::Playing:
-	{
-		const float Elapsed = Now() - GS->PlayStartTime;
-		if (Elapsed > T->SuddenDeathTime)
-		{
-			GS->bSuddenDeath = true;
-			if (Island)
-			{
-				Island->SetCrumble(FMath::Clamp((Elapsed - T->SuddenDeathTime) / FMath::Max(1.f, T->CrumbleDuration), 0.f, 0.8f));
-			}
-		}
-		break;
-	}
 	case EPABPhase::RoundEnd:
 		if (bTimeUp)
 		{
@@ -137,7 +145,18 @@ void APABGameMode::Tick(float DeltaSeconds)
 	case EPABPhase::MatchEnd:
 		if (bTimeUp)
 		{
-			ReturnToLobby();
+			UPABGameInstance* GI = GetPABGameInstance();
+			if (GI && GI->bFromLobby)
+			{
+				GI->bMatchInProgress = false;
+				GI->RoundIndex = 0;
+				SetPhase(EPABPhase::Countdown, 0.f); // freeze while traveling
+				GetWorld()->ServerTravel(UPABGameInstance::LobbyMap + TEXT("?listen"), false);
+			}
+			else
+			{
+				ReturnToLobby();
+			}
 		}
 		break;
 	default:
@@ -179,7 +198,7 @@ void APABGameMode::PostLogin(APlayerController* NewPlayer)
 		AssignColor(PS);
 		PS->bIsHost = NewPlayer->IsLocalController();
 		const EPABPhase Phase = GetPABGameState()->Phase;
-		PS->Lives = (Phase == EPABPhase::Lobby || Phase == EPABPhase::Countdown) ? UPABTuning::Get()->LivesPerRound : 0;
+		PS->Lives = (Phase == EPABPhase::Lobby || Phase == EPABPhase::Countdown) ? GetLivesPerRound() : 0;
 	}
 }
 
@@ -191,7 +210,7 @@ void APABGameMode::HandleSeamlessTravelPlayer(AController*& C)
 	{
 		if (GI && GI->bMatchInProgress)
 		{
-			PS->Lives = UPABTuning::Get()->LivesPerRound;
+			PS->Lives = GetLivesPerRound();
 		}
 	}
 }
@@ -302,6 +321,14 @@ void APABGameMode::RespawnEveryone()
 	}
 }
 
+void APABGameMode::ResetBarrels()
+{
+	for (TActorIterator<APABBurningBarrel> It(GetWorld()); It; ++It)
+	{
+		It->ResetBarrel();
+	}
+}
+
 void APABGameMode::RequestStartMatch(APlayerController* Requestor)
 {
 	APABGameState* GS = GetPABGameState();
@@ -347,18 +374,14 @@ void APABGameMode::StartRoundHere()
 	GS->RoundNumber = RoundIndex + 1;
 	GS->CurrentGadget = GadgetForRound(RoundIndex);
 	GS->RoundWinner = nullptr;
-	GS->bSuddenDeath = false;
-	if (Island)
-	{
-		Island->SetCrumble(0.f);
-	}
 	for (APlayerState* PS : GS->PlayerArray)
 	{
 		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
 		{
-			P->Lives = T->LivesPerRound;
+			P->Lives = GetLivesPerRound();
 		}
 	}
+	ResetBarrels();
 	RespawnEveryone();
 	SetPhase(EPABPhase::Countdown, T->CountdownTime);
 }
@@ -475,8 +498,16 @@ void APABGameMode::TravelToNextArena()
 	{
 		GI->RoundIndex++;
 	}
-	const FString Current = GetWorld()->GetMapName();
-	const FString Next = Current.Contains(TEXT("Greenhouse")) ? UPABGameInstance::SecondArenaMap : UPABGameInstance::FirstArenaMap;
+	FString Next;
+	if (GI && GI->bFromLobby)
+	{
+		Next = GI->GetArenaMapForRound(GI->RoundIndex);
+	}
+	else
+	{
+		const FString Current = GetWorld()->GetMapName();
+		Next = Current.Contains(TEXT("Greenhouse")) ? UPABGameInstance::SecondArenaMap : UPABGameInstance::FirstArenaMap;
+	}
 	// Keep the countdown phase alive while traveling so nothing happens in between.
 	SetPhase(EPABPhase::Countdown, 0.f);
 	GetWorld()->ServerTravel(Next + TEXT("?listen"), false);
@@ -496,16 +527,12 @@ void APABGameMode::ReturnToLobby()
 		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
 		{
 			P->ResetMatchStats();
-			P->Lives = UPABTuning::Get()->LivesPerRound;
+			P->Lives = GetLivesPerRound();
 		}
 	}
 	GS->RoundWinner = nullptr;
 	GS->RoundNumber = 0;
-	GS->bSuddenDeath = false;
-	if (Island)
-	{
-		Island->SetCrumble(0.f);
-	}
 	SetPhase(EPABPhase::Lobby, 0.f);
+	ResetBarrels();
 	RespawnEveryone();
 }

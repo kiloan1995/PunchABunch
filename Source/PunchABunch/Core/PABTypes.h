@@ -32,6 +32,7 @@ enum class EPABDeathCause : uint8
 	OutOfBounds,
 	Lance,
 	Bramble,
+	Barrel,
 	Other
 };
 
@@ -42,8 +43,30 @@ enum class EPABArenaTheme : uint8
 	Clocktower
 };
 
+UENUM(BlueprintType)
+enum class EPABArenaRotation : uint8
+{
+	Alternate,
+	GreenhouseOnly,
+	ClocktowerOnly
+};
+
+/** Host-chosen match rules, set in the lobby and carried across arena travel by the GameInstance. */
+USTRUCT(BlueprintType)
+struct FPABMatchSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite) int32 RoundsToWin = 3;
+	UPROPERTY(BlueprintReadWrite) int32 LivesPerRound = 3;
+	UPROPERTY(BlueprintReadWrite) EPABArenaTheme FirstArena = EPABArenaTheme::Greenhouse;
+	UPROPERTY(BlueprintReadWrite) EPABArenaRotation Rotation = EPABArenaRotation::Alternate;
+};
+
 namespace PAB
 {
+	PUNCHABUNCH_API FString GetArenaName(EPABArenaTheme Arena);
+	PUNCHABUNCH_API FString GetRotationName(EPABArenaRotation Rotation);
 	PUNCHABUNCH_API FLinearColor GetHouseColor(int32 Index);
 	PUNCHABUNCH_API FString GetHouseName(int32 Index);
 	PUNCHABUNCH_API FString GetGadgetName(EPABGadget Gadget);

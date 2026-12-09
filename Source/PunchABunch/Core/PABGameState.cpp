@@ -13,9 +13,9 @@ void APABGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(APABGameState, CurrentGadget);
 	DOREPLIFETIME(APABGameState, RoundNumber);
 	DOREPLIFETIME(APABGameState, RoundsToWin);
+	DOREPLIFETIME(APABGameState, LivesPerRound);
 	DOREPLIFETIME(APABGameState, RoundWinner);
 	DOREPLIFETIME(APABGameState, ArenaName);
-	DOREPLIFETIME(APABGameState, bSuddenDeath);
 }
 
 float APABGameState::GetPhaseTimeLeft() const

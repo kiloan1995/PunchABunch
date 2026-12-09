@@ -35,7 +35,7 @@ public:
 	UPABBroomMovementComponent* GetBroomMovement() const { return BroomMovement; }
 
 	// ---------------- Input (called by the local player controller) ----------------
-	void SetThrottle(bool bAccel, bool bDecel);
+	void SetThrottle(bool bAccel);
 	void SetBoost(bool bBoost);
 	void GadgetInput(bool bPrimary, bool bPressed);
 
@@ -164,4 +164,5 @@ protected:
 	float LastYaw = 0.f;
 	float HitFlashTime = 0.f;
 	float PoofDelayedHide = 0.f;
+	bool bWasBoosting = false;
 };

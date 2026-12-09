@@ -40,6 +40,8 @@ protected:
 	APABRider* GetRider() const;
 	float Now() const;
 	void GatherTargetsInCone(float Range, float HalfAngleDeg, TArray<APABRider*>& OutTargets) const;
+	/** Shoves every barrel inside the cone (Speed > 0 away from us, < 0 toward us) and optionally lights it. */
+	void HitBarrelsInCone(float Range, float HalfAngleDeg, float Speed, bool bIgnite) const;
 	void BroadcastFX(uint8 Code, float Value = 0.f);
 };
 

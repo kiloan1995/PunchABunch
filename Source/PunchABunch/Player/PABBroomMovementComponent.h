@@ -6,7 +6,7 @@
 #include "PABBroomMovementComponent.generated.h"
 
 /**
- * Hover-broom movement: throttle only (accelerate / decelerate), the broom turns toward the
+ * Hover-broom movement: hold W to accelerate, release to glide to a stop; the broom turns toward the
  * controller's yaw (set from the mouse cursor) with limited turn rate, plus a predicted boost.
  * Inputs travel in the saved-move compressed flags so everything is client predicted.
  */
@@ -24,7 +24,6 @@ public:
 
 	// Input state (set locally on the owning client, replicated via compressed flags).
 	uint8 bWantsAccel : 1;
-	uint8 bWantsDecel : 1;
 	uint8 bWantsBoost : 1;
 	/** Gadget-specific modifier (lance lowered, glove charging, magnet pulling). */
 	uint8 bWantsModifier : 1;
@@ -54,7 +53,6 @@ public:
 	typedef FSavedMove_Character Super;
 
 	uint8 bSavedAccel : 1;
-	uint8 bSavedDecel : 1;
 	uint8 bSavedBoost : 1;
 	uint8 bSavedModifier : 1;
 	float SavedBoostCooldownLeft = 0.f;

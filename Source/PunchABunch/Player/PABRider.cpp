@@ -1,6 +1,7 @@
 // Copyright Punch A Bunch.
 #include "Player/PABRider.h"
 
+#include "Arena/PABBurningBarrel.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -9,6 +10,7 @@
 #include "Core/PABPlayerState.h"
 #include "Core/PABTuning.h"
 #include "Engine/World.h"
+#include "FX/PABAudio.h"
 #include "FX/PABBurstActor.h"
 #include "FX/PABParticles.h"
 #include "FX/PABVisuals.h"
@@ -307,12 +309,11 @@ void APABRider::GetModifierMultipliers(float& OutSpeedMul, float& OutTurnMul) co
 
 // ------------------------------------------------------------------ Input
 
-void APABRider::SetThrottle(bool bAccel, bool bDecel)
+void APABRider::SetThrottle(bool bAccel)
 {
 	if (BroomMovement)
 	{
 		BroomMovement->bWantsAccel = bAccel;
-		BroomMovement->bWantsDecel = bDecel;
 	}
 }
 
@@ -469,10 +470,8 @@ void APABRider::ClientRespawned_Implementation(FVector Location, FRotator Rotati
 	if (BroomMovement)
 	{
 		const bool bAccel = BroomMovement->bWantsAccel;
-		const bool bDecel = BroomMovement->bWantsDecel;
 		BroomMovement->ResetBroomState();
 		BroomMovement->bWantsAccel = bAccel;
-		BroomMovement->bWantsDecel = bDecel;
 	}
 	if (Controller)
 	{
@@ -486,7 +485,8 @@ void APABRider::PortalTeleport(const FVector& Location, const FRotator& Rotation
 	{
 		return;
 	}
-	const float Speed = FMath::Max(BroomMovement->Velocity.Size2D(), UPABTuning::Get()->MinSpeed);
+	// Keep your speed through the portal, but always pop out at least a little.
+	const float Speed = FMath::Max(BroomMovement->Velocity.Size2D(), 350.f);
 	const FRotator Rot(0.f, Rotation.Yaw, 0.f);
 	FVector Loc = Location;
 	Loc.Z = UPABTuning::Get()->HoverHeight;
@@ -526,6 +526,14 @@ void APABRider::OnBroomBump(const FHitResult& Hit, const FVector& PreVelocity)
 {
 	if (!HasAuthority())
 	{
+		return;
+	}
+	if (APABBurningBarrel* Barrel = Cast<APABBurningBarrel>(Hit.GetActor()))
+	{
+		// Fly into a barrel and it gets bowled along (and lit, via its touch trigger).
+		FVector Push = PreVelocity;
+		Push.Z = 0.f;
+		Barrel->Shove(Push * 0.8f + (-Hit.Normal.GetSafeNormal2D()) * 150.f, Hit.ImpactPoint + FVector(0, 0, 20.f));
 		return;
 	}
 	APABRider* Other = Cast<APABRider>(Hit.GetActor());
@@ -587,6 +595,7 @@ void APABRider::MulticastGadgetFX_Implementation(EPABGadget Gadget, uint8 Code, 
 
 void APABRider::MulticastPoof_Implementation(FVector_NetQuantize Location)
 {
+	PABAudio::Play(this, EPABSfx::Poof);
 	const FLinearColor House = GetHouseColor();
 	APABBurstActor::Spawn(GetWorld(), Location, { House, FLinearColor(1.f, 0.9f, 0.4f), FLinearColor(0.9f, 0.9f, 1.f), FLinearColor(1.f, 0.4f, 0.8f) }, 14, 600.f, 22.f, 0.9f, -500.f);
 }
@@ -594,6 +603,7 @@ void APABRider::MulticastPoof_Implementation(FVector_NetQuantize Location)
 void APABRider::MulticastHitFlash_Implementation()
 {
 	HitFlashTime = 0.25f;
+	PABAudio::Play(this, EPABSfx::Hit, IsLocallyControlled() ? 1.f : 0.7f, 0.12f);
 }
 
 void APABRider::ApplyHouseColor()
@@ -661,7 +671,13 @@ void APABRider::UpdateVisuals(float DeltaSeconds)
 	// Sparks: brighter with speed, fizzle out of bounds
 	const float SpeedAlpha = FMath::Clamp(Speed / 1000.f, 0.f, 1.f);
 	SparkTrail->SetIntensity(bDead ? 0.f : FMath::Lerp(0.4f, 1.3f, SpeedAlpha) * (1.f - 0.85f * OOBAlpha));
-	BoostFlare->bEmitting = !bDead && BroomMovement && BroomMovement->IsBoosting();
+	const bool bBoostingNow = !bDead && BroomMovement && BroomMovement->IsBoosting();
+	if (bBoostingNow && !bWasBoosting)
+	{
+		PABAudio::Play(this, EPABSfx::Boost, IsLocallyControlled() ? 0.9f : 0.45f);
+	}
+	bWasBoosting = bBoostingNow;
+	BoostFlare->bEmitting = bBoostingNow;
 	if (StarMat)
 	{
 		PABVisuals::SetColor(StarMat, FLinearColor(1.f, 0.85f, 0.3f), 6.f + 4.f * FMath::Sin(Time * 4.f));

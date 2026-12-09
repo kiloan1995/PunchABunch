@@ -1,10 +1,12 @@
 // Copyright Punch A Bunch.
 #include "Gadgets/PABGadgets.h"
 
+#include "Arena/PABBurningBarrel.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/PABGameMode.h"
 #include "Core/PABTuning.h"
 #include "EngineUtils.h"
+#include "FX/PABAudio.h"
 #include "FX/PABBurstActor.h"
 #include "FX/PABParticles.h"
 #include "FX/PABVisuals.h"
@@ -69,6 +71,37 @@ void UPABGadgetComponent::GatherTargetsInCone(float Range, float HalfAngleDeg, T
 	}
 }
 
+void UPABGadgetComponent::HitBarrelsInCone(float Range, float HalfAngleDeg, float Speed, bool bIgnite) const
+{
+	APABRider* Me = GetRider();
+	if (!Me)
+	{
+		return;
+	}
+	const FVector Origin = Me->GetActorLocation();
+	const FVector Fwd = Me->GetActorForwardVector().GetSafeNormal2D();
+	const float CosHalf = FMath::Cos(FMath::DegreesToRadians(HalfAngleDeg));
+	for (TActorIterator<APABBurningBarrel> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsActive())
+		{
+			continue;
+		}
+		FVector To = It->GetActorLocation() - Origin;
+		To.Z = 0.f;
+		const float Dist = To.Size();
+		if (Dist <= Range + 60.f && (Dist < 140.f || FVector::DotProduct(To / FMath::Max(Dist, 1.f), Fwd) >= CosHalf))
+		{
+			const FVector Dir = To.GetSafeNormal();
+			It->Shove(Dir * Speed + FVector(0, 0, FMath::Abs(Speed) * 0.15f), It->GetActorLocation() + FVector(0, 0, 35.f));
+			if (bIgnite)
+			{
+				It->Ignite(Me->GetPABPlayerState());
+			}
+		}
+	}
+}
+
 void UPABGadgetComponent::BroadcastFX(uint8 Code, float Value)
 {
 	if (APABRider* Rider = GetRider())
@@ -111,6 +144,7 @@ void UPABGadget_Magnet::ServerHandleInput(bool bPrimary, bool bPressed)
 		Target->ApplyKnockback(Dir.GetSafeNormal() * T->MagnetPushImpulse * Falloff, Me);
 		Target->MulticastHitFlash();
 	}
+	HitBarrelsInCone(Range, T->MagnetConeHalfAngle + 10.f, 900.f, true);
 	BroadcastFX(1);
 }
 
@@ -129,6 +163,7 @@ void UPABGadget_Magnet::ServerTickGadget(float DeltaTime)
 			PulseTimer = 0.1f;
 			TArray<APABRider*> Targets;
 			GatherTargetsInCone(T->MagnetRange, T->MagnetConeHalfAngle, Targets);
+			HitBarrelsInCone(T->MagnetRange, T->MagnetConeHalfAngle, -60.f, false); // drag barrels toward us
 			for (APABRider* Target : Targets)
 			{
 				FVector Dir = Me->GetActorLocation() - Target->GetActorLocation();
@@ -175,6 +210,7 @@ void UPABGadget_Magnet::PlayFX(uint8 Code, float Value)
 	}
 	if (Code == 1)
 	{
+		PABAudio::Play(this, EPABSfx::Push);
 		OrbPulse = 1.f;
 		Me->GadgetBurst->SetColor(FLinearColor(0.35f, 0.65f, 1.f), 10.f);
 		Me->GadgetBurst->Velocity = FVector(1300, 0, 0);
@@ -211,6 +247,7 @@ void UPABGadget_Glove::Punch(float Range, float Impulse, float Charge)
 		Target->ApplyKnockback(Dir * Impulse, Me);
 		Target->MulticastHitFlash();
 	}
+	HitBarrelsInCone(Range, T->GloveConeHalfAngle, FMath::Lerp(650.f, 1400.f, Charge), true);
 	BroadcastFX(Targets.Num() > 0 ? 1 : 0, Range);
 }
 
@@ -310,6 +347,7 @@ void UPABGadget_Glove::PlayFX(uint8 Code, float Value)
 	}
 	PunchAnimTime = 0.f;
 	PunchReach = Value;
+	PABAudio::Play(this, Value > UPABTuning::Get()->GloveJabRange + 20.f ? EPABSfx::Haymaker : EPABSfx::Jab);
 	if (Code == 1)
 	{
 		const FVector HitLoc = Me->GetActorLocation() + Me->GetActorForwardVector() * FMath::Min(Value, 300.f);
@@ -359,6 +397,14 @@ void UPABGadget_Lance::ServerTickGadget(float DeltaTime)
 
 	const FVector MyTip = GetTipLocation();
 	const float HitRadius = T->LanceTipRadius;
+	for (TActorIterator<APABBurningBarrel> It(GetWorld()); It; ++It)
+	{
+		if (It->IsActive() && FVector::Dist2D(It->GetActorLocation(), MyTip) <= HitRadius + 65.f)
+		{
+			It->Shove(Me->GetActorForwardVector().GetSafeNormal2D() * 500.f, MyTip);
+			It->Ignite(Me->GetPABPlayerState());
+		}
+	}
 	for (TActorIterator<APABRider> It(GetWorld()); It; ++It)
 	{
 		APABRider* Other = *It;
@@ -432,6 +478,7 @@ void UPABGadget_Lance::PlayFX(uint8 Code, float Value)
 	{
 		return;
 	}
+	PABAudio::Play(this, Code == 1 ? EPABSfx::Clash : EPABSfx::Thrust);
 	if (Code == 1)
 	{
 		APABBurstActor::Spawn(GetWorld(), Me->LanceTip->GetComponentLocation(), { FLinearColor(1.f, 1.f, 1.f), FLinearColor(1.f, 0.4f, 0.9f) }, 14, 700.f, 16.f, 0.4f, 0.f);

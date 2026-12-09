@@ -389,19 +389,69 @@ def build_menu():
     level_sub.save_current_level()
 
 
+def build_lobby():
+    """Cozy night backdrop for the lobby screen (no pawns, just a camera)."""
+    new_map("L_Lobby")
+    setup_lighting(night=True)
+    island = spawn_island("Lobby", unreal.PABArenaTheme.CLOCKTOWER)
+    cam = spawn(unreal.CameraActor, (0, 3900, 1500), label="LobbyCamera")
+    cam.set_actor_rotation(rotator(-16.0, -90.0), False)
+    world = unreal.EditorLevelLibrary.get_editor_world()
+    ws = world.get_world_settings()
+    try_set(ws, "default_game_mode", pab_class("PABLobbyGameMode"))
+    level_sub.save_current_level()
+
+
 def build_transition():
     new_map("L_Transition")
     level_sub.save_current_level()
+
+
+# Maps you may have edited by hand are left alone unless listed here (or REBUILD_ALL_MAPS).
+REBUILD_ALL_MAPS = False
+REBUILD_MAPS = set()
+
+
+def build_if_needed(name, fn):
+    if REBUILD_ALL_MAPS or name in REBUILD_MAPS or not eal.does_asset_exist(MAP_DIR + "/" + name):
+        fn()
+    else:
+        log("map %s exists - skipped" % name)
+
+
+BARREL_SPOTS = {
+    "L_Greenhouse": [(-1250, 330), (1300, 300), (60, -300)],
+    "L_Clocktower": [(-300, -520), (320, 520), (950, -300)],
+}
+
+
+def add_barrels_if_missing(map_name):
+    """Adds burning barrels to an arena that has none yet (keeps hand-edited maps intact)."""
+    path = MAP_DIR + "/" + map_name
+    if not eal.does_asset_exist(path) or map_name not in BARREL_SPOTS:
+        return
+    level_sub.load_level(path)
+    cls = pab_class("PABBurningBarrel")
+    if any(a.get_class() == cls for a in actor_sub.get_all_level_actors()):
+        log("%s already has barrels - skipped" % map_name)
+        return
+    for i, (x, y) in enumerate(BARREL_SPOTS[map_name]):
+        spawn(cls, (x, y, 70), label="BurningBarrel_%d" % i)
+    level_sub.save_current_level()
+    log("%s: added %d burning barrels" % (map_name, len(BARREL_SPOTS[map_name])))
 
 
 def main():
     make_toon()
     make_glow()
     make_outline()
-    build_transition()
-    build_greenhouse()
-    build_clocktower()
-    build_menu()
+    build_if_needed("L_Transition", build_transition)
+    build_if_needed("L_Greenhouse", build_greenhouse)
+    build_if_needed("L_Clocktower", build_clocktower)
+    build_if_needed("L_MainMenu", build_menu)
+    build_if_needed("L_Lobby", build_lobby)
+    add_barrels_if_missing("L_Greenhouse")
+    add_barrels_if_missing("L_Clocktower")
     log("content done")
 
 

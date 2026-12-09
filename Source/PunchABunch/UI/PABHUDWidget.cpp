@@ -19,7 +19,9 @@
 #include "Player/PABBroomMovementComponent.h"
 #include "Player/PABPlayerController.h"
 #include "Player/PABRider.h"
+#include "UI/PABOptionsWidget.h"
 #include "UI/PABUIStyle.h"
+#include "FX/PABAudio.h"
 
 namespace
 {
@@ -132,7 +134,7 @@ void UPABHUDWidget::Build()
 	// Gadget badge bottom-left
 	UBorder* GadgetPanel = PABUI::Panel(T, PABUI::Parchment, 20.f, 14.f);
 	UVerticalBox* GV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	GadgetName = PABUI::Text(T, TEXT("Gadget"), 24, PABUI::WaxRed);
+	GadgetName = PABUI::Text(T, TEXT("Gadget"), 24, PABUI::Gold);
 	GadgetHint = PABUI::Text(T, TEXT(""), 12, PABUI::Ink);
 	MeterLabel = PABUI::Text(T, TEXT("Mana"), 12, PABUI::Ink);
 	MeterBar = MakeBar(T, FLinearColor(0.3f, 0.55f, 1.f));
@@ -150,13 +152,13 @@ void UPABHUDWidget::Build()
 	ThornText = PABUI::Text(T, TEXT(""), 20, FLinearColor(0.6f, 1.f, 0.3f), true);
 	Place(Root, ThornText, FAnchors(0.5f, 1.f), FVector2D(0.5f, 1.f), FVector2D(0.f, -30.f));
 
-	UTextBlock* Help = PABUI::Text(T, TEXT("W/S speed  -  Mouse steer  -  Space boost  -  Tab scores  -  Esc menu"), 12, FLinearColor(1, 1, 1, 0.8f), true);
+	UTextBlock* Help = PABUI::Text(T, TEXT("Hold W to fly  -  Mouse steer  -  Space boost  -  Tab scores  -  Esc menu"), 12, FLinearColor(1, 1, 1, 0.8f), true);
 	Place(Root, Help, FAnchors(1.f, 1.f), FVector2D(1.f, 1.f), FVector2D(-20.f, -12.f));
 
 	// Scoreboard
 	ScorePanel = PABUI::Panel(T, PABUI::Parchment, 24.f, 24.f);
 	UVerticalBox* SV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	ScoreTitle = PABUI::Text(T, TEXT("Scores"), 30, PABUI::WaxRed);
+	ScoreTitle = PABUI::Text(T, TEXT("Scores"), 30, PABUI::Gold);
 	SV->AddChildToVerticalBox(ScoreTitle)->SetHorizontalAlignment(HAlign_Center);
 	const float ColWidths[5] = { 220.f, 90.f, 90.f, 90.f, 90.f };
 	for (int32 r = 0; r < MaxCards + 1; ++r)
@@ -184,7 +186,7 @@ void UPABHUDWidget::Build()
 	// Pause menu
 	PausePanel = PABUI::Panel(T, PABUI::Parchment, 24.f, 26.f);
 	UVerticalBox* PV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	PV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Take a breather"), 30, PABUI::WaxRed))->SetHorizontalAlignment(HAlign_Center);
+	PV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Take a breather"), 30, PABUI::Gold))->SetHorizontalAlignment(HAlign_Center);
 	UPABButton* Resume = UPABButton::Make(T, TEXT("Back to the brawl"), 20, FLinearColor(0.15f, 0.55f, 0.25f), [this]()
 	{
 		if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>()) { PC->SetMenuOpen(false); }
@@ -193,11 +195,22 @@ void UPABHUDWidget::Build()
 	{
 		if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>()) { PC->LeaveGame(); }
 	});
+	UPABButton* OptionsButton = UPABButton::Make(T, TEXT("Options"), 20, PABUI::ButtonBlue, [this]()
+	{
+		bOptionsOpen = true;
+		if (OptionsWidget) { OptionsWidget->Refresh(); }
+	});
 	PV->AddChildToVerticalBox(Sized(T, Resume, 320.f))->SetPadding(FMargin(0, 14, 0, 6));
+	PV->AddChildToVerticalBox(Sized(T, OptionsButton, 320.f))->SetPadding(FMargin(0, 6));
 	PV->AddChildToVerticalBox(Sized(T, Leave, 320.f))->SetPadding(FMargin(0, 6));
 	PausePanel->SetContent(PV);
 	PausePanel->SetVisibility(ESlateVisibility::Collapsed);
 	Place(Root, PausePanel, FAnchors(0.5f, 0.5f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
+
+	OptionsWidget = CreateWidget<UPABOptionsWidget>(this, UPABOptionsWidget::StaticClass());
+	OptionsWidget->OnBack = [this]() { bOptionsOpen = false; };
+	OptionsWidget->SetVisibility(ESlateVisibility::Collapsed);
+	Place(Root, OptionsWidget, FAnchors(0.5f, 0.5f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 }
 
 void UPABHUDWidget::SetBanner(const FString& Big, const FString& Small, const FLinearColor& Color)
@@ -209,7 +222,8 @@ void UPABHUDWidget::SetBanner(const FString& Big, const FString& Small, const FL
 
 void UPABHUDWidget::UpdateCards(const TArray<APABPlayerState*>& Players)
 {
-	const int32 MaxLives = FMath::Clamp(UPABTuning::Get()->LivesPerRound, 1, MaxHats);
+	const APABGameState* GSForLives = GetWorld() ? GetWorld()->GetGameState<APABGameState>() : nullptr;
+	const int32 MaxLives = FMath::Clamp(GSForLives ? GSForLives->LivesPerRound : UPABTuning::Get()->LivesPerRound, 1, MaxHats);
 	for (int32 i = 0; i < MaxCards; ++i)
 	{
 		FCard& Card = Cards[i];
@@ -262,7 +276,7 @@ void UPABHUDWidget::UpdateScoreboard(const TArray<APABPlayerState*>& Players, bo
 		const APABPlayerState* PS = Sorted[r - 1];
 		Row.Root->SetVisibility(ESlateVisibility::HitTestInvisible);
 		Row.Cols[0]->SetText(FText::FromString(PS->GetPlayerName()));
-		Row.Cols[0]->SetColorAndOpacity(FSlateColor(PAB::GetHouseColor(PS->ColorIndex) * 0.7f));
+		Row.Cols[0]->SetColorAndOpacity(FSlateColor(PAB::GetHouseColor(PS->ColorIndex)));
 		Row.Cols[1]->SetText(FText::AsNumber(PS->RoundWins));
 		Row.Cols[2]->SetText(FText::AsNumber(PS->Kills));
 		Row.Cols[3]->SetText(FText::AsNumber(PS->Bonks));
@@ -320,6 +334,11 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 		if (GS->Phase == EPABPhase::Playing)
 		{
 			FlyTextTime = 1.2f;
+			PABAudio::Play(this, EPABSfx::Go, 1.f, 0.f);
+		}
+		else if (GS->Phase == EPABPhase::RoundEnd || GS->Phase == EPABPhase::MatchEnd)
+		{
+			PABAudio::Play(this, EPABSfx::RoundWin, 1.f, 0.f);
 		}
 		LastPhase = PhaseInt;
 	}
@@ -342,6 +361,12 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 		const float Left = GS->GetPhaseTimeLeft();
 		const FString Big = Left > UPABTuning::Get()->CountdownTime ? FString::Printf(TEXT("Round %d"), GS->RoundNumber)
 			: FString::Printf(TEXT("%d"), FMath::Max(1, FMath::CeilToInt(Left)));
+		const int32 Beat = Left > UPABTuning::Get()->CountdownTime ? 0 : FMath::Max(1, FMath::CeilToInt(Left));
+		if (Beat != LastCountdownBeat && Beat > 0)
+		{
+			PABAudio::Play(this, EPABSfx::Countdown, 1.f, 0.f);
+		}
+		LastCountdownBeat = Beat;
 		SetBanner(Big, FString::Printf(TEXT("Round %d  -  %s  -  %s"), GS->RoundNumber, *GadgetStr, *GS->ArenaName), PABUI::Gold);
 		break;
 	}
@@ -358,10 +383,6 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 		else if (Rider && Rider->IsDead())
 		{
 			SetBanner(TEXT("Poof!"), TEXT("Your broom is being re-enchanted..."), FLinearColor(0.8f, 0.6f, 1.f));
-		}
-		else if (GS->bSuddenDeath)
-		{
-			SetBanner(TEXT(""), TEXT("Sudden Gloom! The arena crumbles..."), FLinearColor(0.8f, 0.5f, 1.f));
 		}
 		else
 		{
@@ -430,5 +451,10 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 
 	const bool bShowScores = PC->IsScoreboardHeld() || GS->Phase == EPABPhase::RoundEnd || GS->Phase == EPABPhase::MatchEnd;
 	UpdateScoreboard(Players, bShowScores, GS->Phase == EPABPhase::MatchEnd);
-	PausePanel->SetVisibility(PC->IsMenuOpen() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (!PC->IsMenuOpen())
+	{
+		bOptionsOpen = false;
+	}
+	PausePanel->SetVisibility(PC->IsMenuOpen() && !bOptionsOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	OptionsWidget->SetVisibility(PC->IsMenuOpen() && bOptionsOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 }

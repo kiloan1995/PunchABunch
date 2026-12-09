@@ -7,21 +7,11 @@
 #include "FX/PABBurstActor.h"
 #include "FX/PABParticles.h"
 #include "FX/PABVisuals.h"
-#include "Net/UnrealNetwork.h"
 
 APABArenaIsland::APABArenaIsland()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	bReplicates = true;
-	bAlwaysRelevant = true;
-	SetNetUpdateFrequency(4.f);
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-}
-
-void APABArenaIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(APABArenaIsland, CrumbleAlpha);
 }
 
 void APABArenaIsland::OnConstruction(const FTransform& Transform)
@@ -40,7 +30,6 @@ void APABArenaIsland::BeginPlay()
 	{
 		Build();
 	}
-	ApplyCrumble();
 }
 
 FVector APABArenaIsland::EllipsePoint(float AngleRad, float Scale, float Z) const
@@ -66,7 +55,6 @@ void APABArenaIsland::Build()
 	TileMeshes.Reset();
 	FlickerLights.Reset();
 	FlickerBase.Reset();
-	Tiles.Reset();
 	if (GetWorld() && GetWorld()->IsGameWorld())
 	{
 		bBuiltAtRuntime = true;
@@ -104,10 +92,11 @@ void APABArenaIsland::BuildTiles()
 		ISM->ComponentTags.Add(PABVisuals::GeneratedTag);
 		ISM->SetStaticMesh(PABVisuals::GetShape(EPABShape::Cylinder));
 		ISM->SetMaterial(0, PABVisuals::MakeToon(this, Shades[i]));
-		ISM->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		ISM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		ISM->SetCollisionObjectType(ECC_WorldStatic);
 		ISM->SetCollisionResponseToAllChannels(ECR_Ignore);
 		ISM->SetCollisionResponseToChannel(ECC_ArenaFloor, ECR_Block);
+		ISM->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block); // physics props (barrels) rest on the floor
 		ISM->SetCanEverAffectNavigation(false);
 		ISM->SetupAttachment(RootComponent);
 		ISM->RegisterComponent();
@@ -128,10 +117,9 @@ void APABArenaIsland::BuildTiles()
 			{
 				continue;
 			}
-			FTile Tile;
 			// Grassy tiles mostly; sandy cobbles toward the rim (day) / lighter slate patches (night).
 			const float Pick = Rng.FRand();
-			Tile.Mesh = Norm > 0.85f ? (Pick < 0.6f ? 2 : 0) : (Pick < 0.45f ? 0 : (Pick < 0.9f ? 1 : 2));
+			const int32 Mesh = Norm > 0.85f ? (Pick < 0.6f ? 2 : 0) : (Pick < 0.45f ? 0 : (Pick < 0.9f ? 1 : 2));
 			const float Height = 300.f;
 			// 3-color the hex grid so overlapping neighbours never share a top height (no z-fighting,
 			// and a cute cobbled terrace look).
@@ -139,10 +127,8 @@ void APABArenaIsland::BuildTiles()
 			const int32 Terrace = ((Q - r) % 3 + 3) % 3;
 			const float TopJitter = Terrace * 5.f - 10.f;
 			const float Scale = TileSize * 1.2f / 100.f;
-			Tile.Transform = FTransform(FRotator(0.f, Rng.FRandRange(0.f, 60.f), 0.f), FVector(P.X, P.Y, -Height * 0.5f + TopJitter), FVector(Scale, Scale, Height / 100.f));
-			Tile.NormDist = Norm + Rng.FRandRange(-0.03f, 0.03f);
-			Tile.Instance = TileMeshes[Tile.Mesh]->AddInstance(Tile.Transform, false);
-			Tiles.Add(Tile);
+			const FTransform TileTransform(FRotator(0.f, Rng.FRandRange(0.f, 60.f), 0.f), FVector(P.X, P.Y, -Height * 0.5f + TopJitter), FVector(Scale, Scale, Height / 100.f));
+			TileMeshes[Mesh]->AddInstance(TileTransform, false);
 		}
 	}
 
@@ -428,53 +414,5 @@ void APABArenaIsland::Tick(float DeltaSeconds)
 			const float F = 0.8f + 0.12f * FMath::Sin(Time * 11.f + i * 1.7f) + 0.08f * FMath::Sin(Time * 23.f + i);
 			L->SetIntensity(FlickerBase[i] * F);
 		}
-	}
-}
-
-void APABArenaIsland::SetCrumble(float Alpha)
-{
-	if (!HasAuthority() || FMath::IsNearlyEqual(Alpha, CrumbleAlpha, 0.005f))
-	{
-		return;
-	}
-	CrumbleAlpha = Alpha;
-	ApplyCrumble();
-}
-
-void APABArenaIsland::OnRep_Crumble()
-{
-	ApplyCrumble();
-}
-
-void APABArenaIsland::ApplyCrumble()
-{
-	const float Threshold = 1.f - CrumbleAlpha;
-	TSet<int32> Dirty;
-	int32 Puffs = 0;
-	for (FTile& Tile : Tiles)
-	{
-		const bool bShould = CrumbleAlpha > 0.f && Tile.NormDist > Threshold;
-		if (bShould == Tile.bCrumbled || !TileMeshes.IsValidIndex(Tile.Mesh))
-		{
-			continue;
-		}
-		Tile.bCrumbled = bShould;
-		FTransform T = Tile.Transform;
-		if (bShould)
-		{
-			T.SetLocation(T.GetLocation() - FVector(0, 0, 5000.f));
-			T.SetScale3D(FVector(0.01f));
-			if (Puffs++ < 6)
-			{
-				APABBurstActor::Spawn(GetWorld(), GetActorTransform().TransformPosition(Tile.Transform.GetLocation() + FVector(0, 0, 160.f)),
-					{ FLinearColor(0.5f, 0.35f, 0.2f), FLinearColor(0.6f, 0.3f, 0.9f) }, 6, 250.f, 22.f, 0.8f, -600.f);
-			}
-		}
-		TileMeshes[Tile.Mesh]->UpdateInstanceTransform(Tile.Instance, T, false, false, true);
-		Dirty.Add(Tile.Mesh);
-	}
-	for (int32 M : Dirty)
-	{
-		TileMeshes[M]->MarkRenderStateDirty();
 	}
 }
