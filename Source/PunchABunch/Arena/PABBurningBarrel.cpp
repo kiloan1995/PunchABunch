@@ -19,12 +19,12 @@
 
 namespace
 {
-	const FLinearColor WoodColor(0.75f, 0.22f, 0.08f);
+	const FLinearColor BarrelWoodColor(0.75f, 0.22f, 0.08f);
 	const FLinearColor BandColor(0.18f, 0.16f, 0.2f);
 	const FLinearColor FireColor(1.f, 0.45f, 0.05f);
 	/** Barrel body: engine cylinder (100 x 100) scaled to ~115 wide, 130 tall. */
 	const FVector BodyScale(1.15f, 1.15f, 1.3f);
-	const float HalfHeight = 65.f;
+	const float BarrelHalfHeight = 65.f;
 	/** Below this Z the barrel has fallen off the island. */
 	const float LostZ = -1500.f;
 }
@@ -95,7 +95,7 @@ void APABBurningBarrel::BeginPlay()
 	HomeTransform = GetActorTransform();
 	// Stand upright on the floor regardless of how it was placed.
 	FVector Home = HomeTransform.GetLocation();
-	Home.Z = HalfHeight + 2.f;
+	Home.Z = BarrelHalfHeight + 2.f;
 	HomeTransform = FTransform(FRotator(0.f, HomeTransform.Rotator().Yaw, 0.f), Home);
 	// Clients follow the server's replicated movement; the server only simulates once hit.
 	Body->SetSimulatePhysics(false);
@@ -108,7 +108,7 @@ void APABBurningBarrel::BeginPlay()
 
 void APABBurningBarrel::BuildVisuals()
 {
-	BodyMat = PABVisuals::MakeToon(this, WoodColor);
+	BodyMat = PABVisuals::MakeToon(this, BarrelWoodColor);
 	Body->SetMaterial(0, BodyMat);
 	UMaterialInterface* Band = PABVisuals::MakeToon(this, BandColor);
 
@@ -328,7 +328,7 @@ void APABBurningBarrel::OnRep_State()
 	if (Embers) { Embers->bEmitting = bBurning; }
 	if (!bBurning && BodyMat)
 	{
-		PABVisuals::SetColor(BodyMat, WoodColor, 0.f);
+		PABVisuals::SetColor(BodyMat, BarrelWoodColor, 0.f);
 	}
 	if (!bBurning && !bGone && FireLight)
 	{
@@ -419,7 +419,7 @@ void APABBurningBarrel::Tick(float DeltaSeconds)
 	VisualRoot->SetRelativeScale3D(FVector(Swell, Swell, 1.f + 0.03f * Urgency));
 	if (BodyMat)
 	{
-		PABVisuals::SetColor(BodyMat, FMath::Lerp(WoodColor, FLinearColor(1.f, 0.02f, 0.01f), Urgency), (0.4f + 1.5f * Urgency) * (0.4f + 3.f * Pulse));
+		PABVisuals::SetColor(BodyMat, FMath::Lerp(BarrelWoodColor, FLinearColor(1.f, 0.02f, 0.01f), Urgency), (0.4f + 1.5f * Urgency) * (0.4f + 3.f * Pulse));
 	}
 	if (FireLight)
 	{
