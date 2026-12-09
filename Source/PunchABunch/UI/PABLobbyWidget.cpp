@@ -26,7 +26,7 @@ namespace
 		TEXT("Tip: a burning barrel blows up after a few seconds - punch it toward your rivals!"),
 	};
 
-	UCanvasPanelSlot* Place(UCanvasPanel* Canvas, UWidget* W, FAnchors Anchors, FVector2D Alignment, FVector2D Pos)
+	UCanvasPanelSlot* PlaceInLobby(UCanvasPanel* Canvas, UWidget* W, FAnchors Anchors, FVector2D Alignment, FVector2D Pos)
 	{
 		UCanvasPanelSlot* S = Canvas->AddChildToCanvas(W);
 		S->SetAnchors(Anchors);
@@ -73,10 +73,10 @@ void UPABLobbyWidget::Build()
 	Header->AddChildToVerticalBox(PABUI::Text(T, TEXT("Wizard Lobby"), 58, PABUI::Gold, true))->SetHorizontalAlignment(HAlign_Center);
 	Subtitle = PABUI::Text(T, TEXT(""), 18, PABUI::Ink, true);
 	Header->AddChildToVerticalBox(Subtitle)->SetHorizontalAlignment(HAlign_Center);
-	Place(Root, Header, FAnchors(0.5f, 0.f), FVector2D(0.5f, 0.f), FVector2D(0.f, 24.f));
+	PlaceInLobby(Root, Header, FAnchors(0.5f, 0.f), FVector2D(0.5f, 0.f), FVector2D(0.f, 24.f));
 
 	UHorizontalBox* Columns = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Place(Root, Columns, FAnchors(0.5f, 0.52f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
+	PlaceInLobby(Root, Columns, FAnchors(0.5f, 0.52f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 
 	// ---------------- Players ----------------
 	UBorder* PlayersPanel = PABUI::Panel(T, PABUI::Parchment, 24.f, 20.f);
@@ -179,10 +179,10 @@ void UPABLobbyWidget::Build()
 	Buttons->AddChildToHorizontalBox(PABUI::Sized(T, Leave, 220.f, 60.f))->SetPadding(FMargin(8.f));
 	Buttons->AddChildToHorizontalBox(PABUI::Sized(T, ReadyButton, 320.f, 60.f))->SetPadding(FMargin(8.f));
 	Buttons->AddChildToHorizontalBox(PABUI::Sized(T, StartButton, 380.f, 60.f))->SetPadding(FMargin(8.f));
-	Place(Root, Buttons, FAnchors(0.5f, 1.f), FVector2D(0.5f, 1.f), FVector2D(0.f, -56.f));
+	PlaceInLobby(Root, Buttons, FAnchors(0.5f, 1.f), FVector2D(0.5f, 1.f), FVector2D(0.f, -56.f));
 
 	Tip = PABUI::Text(T, Tips[0], 15, PABUI::Ink, true);
-	Place(Root, Tip, FAnchors(0.5f, 1.f), FVector2D(0.5f, 1.f), FVector2D(0.f, -18.f));
+	PlaceInLobby(Root, Tip, FAnchors(0.5f, 1.f), FVector2D(0.5f, 1.f), FVector2D(0.f, -18.f));
 }
 
 void UPABLobbyWidget::UpdateLobby()

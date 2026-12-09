@@ -137,17 +137,9 @@ void APABArenaIsland::BuildTiles()
 		FVector(RadiusX * 1.9f / 100.f, RadiusY * 1.9f / 100.f, 15.f),
 		PABVisuals::MakeToon(this, bDay ? FLinearColor(0.45f, 0.28f, 0.15f) : FLinearColor(0.15f, 0.12f, 0.25f)));
 
-	// Holes: glowing rims and a deep magical void.
+	// Holes: a deep magical void.
 	for (const FPABHole& Hole : Holes)
 	{
-		const int32 Beads = FMath::Max(12, FMath::RoundToInt(Hole.Radius / 22.f));
-		UMaterialInterface* RimMat = PABVisuals::MakeGlow(this, FLinearColor(0.7f, 0.3f, 1.f), 6.f);
-		for (int32 b = 0; b < Beads; ++b)
-		{
-			const float A = 2.f * PI * b / Beads;
-			const FVector Loc(Hole.Center.X + FMath::Cos(A) * Hole.Radius * 0.92f, Hole.Center.Y + FMath::Sin(A) * Hole.Radius * 0.92f, 6.f);
-			PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Loc, FRotator::ZeroRotator, FVector(0.16f), RimMat);
-		}
 		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, FVector(Hole.Center.X, Hole.Center.Y, -420.f), FRotator::ZeroRotator,
 			FVector(Hole.Radius * 2.f / 100.f, Hole.Radius * 2.f / 100.f, 0.1f), PABVisuals::MakeGlow(this, FLinearColor(0.12f, 0.02f, 0.25f), 1.5f));
 	}

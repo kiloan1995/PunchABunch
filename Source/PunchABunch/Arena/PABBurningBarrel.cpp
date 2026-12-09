@@ -22,7 +22,6 @@ namespace
 	const FLinearColor WoodColor(0.75f, 0.22f, 0.08f);
 	const FLinearColor BandColor(0.18f, 0.16f, 0.2f);
 	const FLinearColor FireColor(1.f, 0.45f, 0.05f);
-	const int32 RingBeads = 28;
 	/** Barrel body: engine cylinder (100 x 100) scaled to ~115 wide, 130 tall. */
 	const FVector BodyScale(1.15f, 1.15f, 1.3f);
 	const float HalfHeight = 65.f;
@@ -41,7 +40,8 @@ APABBurningBarrel::APABBurningBarrel()
 	PABVisuals::SetupPart(Body, EPABShape::Cylinder, FVector::ZeroVector, FRotator::ZeroRotator, BodyScale);
 	Body->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Body->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-	Body->SetSimulatePhysics(true);
+	// Stays put (kinematic) until something hits it for the first time; see Shove().
+	Body->SetSimulatePhysics(false);
 	Body->SetMassOverrideInKg(NAME_None, 45.f, true);
 	Body->SetLinearDamping(0.35f);
 	Body->SetAngularDamping(0.8f);
@@ -61,12 +61,6 @@ APABBurningBarrel::APABBurningBarrel()
 	Trigger->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Trigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	Trigger->SetGenerateOverlapEvents(true);
-
-	WarningRing = CreateDefaultSubobject<USceneComponent>(TEXT("WarningRing"));
-	WarningRing->SetupAttachment(Body);
-	WarningRing->SetUsingAbsoluteLocation(true);
-	WarningRing->SetUsingAbsoluteRotation(true);
-	WarningRing->SetUsingAbsoluteScale(true);
 }
 
 void APABBurningBarrel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -103,12 +97,9 @@ void APABBurningBarrel::BeginPlay()
 	FVector Home = HomeTransform.GetLocation();
 	Home.Z = HalfHeight + 2.f;
 	HomeTransform = FTransform(FRotator(0.f, HomeTransform.Rotator().Yaw, 0.f), Home);
-	if (!HasAuthority())
-	{
-		// Clients follow the server's replicated physics state.
-		Body->SetSimulatePhysics(false);
-	}
-	else
+	// Clients follow the server's replicated movement; the server only simulates once hit.
+	Body->SetSimulatePhysics(false);
+	if (HasAuthority())
 	{
 		SetActorTransform(HomeTransform, false, nullptr, ETeleportType::ResetPhysics);
 	}
@@ -132,17 +123,6 @@ void APABBurningBarrel::BuildVisuals()
 	UMaterialInterface* Rune = PABVisuals::MakeGlow(this, FLinearColor(1.f, 0.75f, 0.2f), 3.f);
 	PABVisuals::AddPart(this, VisualRoot, EPABShape::Cone, FVector(0, 63, 5), FRotator::ZeroRotator, FVector(0.22f, 0.06f, 0.32f), Rune);
 	PABVisuals::AddPart(this, VisualRoot, EPABShape::Cone, FVector(0, -63, 5), FRotator::ZeroRotator, FVector(0.22f, 0.06f, 0.32f), Rune);
-
-	// Blast-radius ring (only visible while burning).
-	RingMat = PABVisuals::MakeGlow(this, FLinearColor(1.f, 0.15f, 0.05f), 6.f);
-	const float Radius = UPABTuning::Get()->BarrelBlastRadius;
-	for (int32 i = 0; i < RingBeads; ++i)
-	{
-		const float A = 2.f * PI * i / RingBeads;
-		PABVisuals::AddPart(this, WarningRing, EPABShape::Sphere, FVector(FMath::Cos(A) * Radius, FMath::Sin(A) * Radius, 0.f), FRotator::ZeroRotator, FVector(0.2f, 0.2f, 0.08f), RingMat);
-	}
-	WarningRing->SetWorldLocationAndRotation(FVector(GetActorLocation().X, GetActorLocation().Y, 8.f), FRotator::ZeroRotator);
-	WarningRing->SetVisibility(false, true);
 
 	if (GetWorld() && GetWorld()->IsGameWorld())
 	{
@@ -191,9 +171,15 @@ void APABBurningBarrel::BuildVisuals()
 
 void APABBurningBarrel::Shove(const FVector& VelocityChange, const FVector& AtLocation)
 {
-	if (!HasAuthority() || bGone || !Body->IsSimulatingPhysics())
+	if (!HasAuthority() || bGone)
 	{
 		return;
+	}
+	if (!Body->IsSimulatingPhysics())
+	{
+		// First hit: from now on it is a real physics prop.
+		Body->SetSimulatePhysics(true);
+		Body->WakeAllRigidBodies();
 	}
 	if (AtLocation.IsZero())
 	{
@@ -311,12 +297,6 @@ void APABBurningBarrel::MulticastExplode_Implementation()
 	const FVector Loc = GetActorLocation();
 	APABBurstActor::Spawn(GetWorld(), Loc, { FireColor, FLinearColor(1.f, 0.85f, 0.2f), FLinearColor(1.f, 0.2f, 0.05f) }, 26, 1100.f, 46.f, 0.8f, -200.f);
 	APABBurstActor::Spawn(GetWorld(), Loc + FVector(0, 0, 60), { FLinearColor(0.25f, 0.2f, 0.3f), FLinearColor(0.5f, 0.3f, 0.6f) }, 14, 450.f, 60.f, 1.4f, 150.f);
-	const float Radius = UPABTuning::Get()->BarrelBlastRadius;
-	for (int32 i = 0; i < 12; ++i)
-	{
-		const float A = 2.f * PI * i / 12;
-		APABBurstActor::Spawn(GetWorld(), FVector(Loc.X + FMath::Cos(A) * Radius, Loc.Y + FMath::Sin(A) * Radius, 30.f), { FLinearColor(1.f, 0.5f, 0.1f) }, 4, 200.f, 26.f, 0.5f, 300.f);
-	}
 }
 
 void APABBurningBarrel::ResetBarrel()
@@ -333,9 +313,7 @@ void APABBurningBarrel::ResetBarrel()
 	TouchCooldowns.Reset();
 	Body->SetSimulatePhysics(false);
 	SetActorTransform(HomeTransform, false, nullptr, ETeleportType::ResetPhysics);
-	Body->SetSimulatePhysics(true);
-	Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
-	Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	// Back to resting until the next hit (Shove turns physics on again).
 	OnRep_State();
 }
 
@@ -344,7 +322,6 @@ void APABBurningBarrel::OnRep_State()
 	const bool bBurning = IsBurning();
 	VisualRoot->SetVisibility(!bGone, true);
 	Body->SetVisibility(!bGone, false);
-	WarningRing->SetVisibility(bBurning, true);
 	Body->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
 	Trigger->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
 	if (Flames) { Flames->bEmitting = bBurning; }
@@ -420,10 +397,6 @@ void APABBurningBarrel::Tick(float DeltaSeconds)
 		}
 	}
 
-	// The ring stays flat on the floor under the barrel, wherever it rolls.
-	const FVector Loc = GetActorLocation();
-	WarningRing->SetWorldLocation(FVector(Loc.X, Loc.Y, 8.f));
-
 	FlashTime += DeltaSeconds;
 	if (FireLight && bGone)
 	{
@@ -448,11 +421,6 @@ void APABBurningBarrel::Tick(float DeltaSeconds)
 	{
 		PABVisuals::SetColor(BodyMat, FMath::Lerp(WoodColor, FLinearColor(1.f, 0.35f, 0.05f), Urgency), Urgency * (0.5f + 2.5f * Pulse));
 	}
-	if (RingMat)
-	{
-		PABVisuals::SetColor(RingMat, FLinearColor(1.f, 0.15f, 0.05f), 2.f + 10.f * Pulse * (0.4f + Urgency));
-	}
-	WarningRing->SetWorldRotation(FRotator(0.f, Time * 25.f, 0.f));
 	if (FireLight)
 	{
 		FireLight->SetIntensity((60.f + 140.f * Urgency) * (0.8f + 0.2f * FMath::Sin(Time * 17.f)));

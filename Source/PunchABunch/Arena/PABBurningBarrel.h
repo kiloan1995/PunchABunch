@@ -14,9 +14,9 @@ class APABPlayerState;
 class APABRider;
 
 /**
- * Burning barrel: a physics prop that can be bumped, punched, pulled and rolled around (and off the
+ * Burning barrel: a physics prop (resting, not simulated, until first hit) that can be bumped, punched, pulled and rolled around (and off the
  * island). As soon as a wizard touches it or anything hits it (gadgets, other explosions) it starts
- * burning for BarrelFuseMin..Max seconds, showing its blast radius on the floor, then explodes:
+ * burning for BarrelFuseMin..Max seconds, then explodes:
  * everyone inside the blast radius is popped, riders and barrels a bit further out get shoved.
  * The wizard who lit it gets the knockout credit. Reappears at its start spot after BarrelRespawnTime.
  */
@@ -66,11 +66,8 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Trigger;
 	/** Unscaled holder for the decorative parts (rolls with the body). */
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> VisualRoot;
-	/** Floor ring showing the blast radius; stays flat under the barrel. */
-	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> WarningRing;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMat;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RingMat;
 	UPROPERTY(Transient) TObjectPtr<UPABParticles> Flames;
 	UPROPERTY(Transient) TObjectPtr<UPABParticles> Embers;
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> FireLight;
