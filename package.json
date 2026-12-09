@@ -3,8 +3,6 @@
   "private": true,
   "description": "Helper scripts for the Punch A Bunch Unreal project",
   "scripts": {
-    "previews": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/render_asset_previews.ps1",
-    "previews:all": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/render_asset_previews.ps1 -Force",
-    "previews:sheets": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/render_asset_previews.ps1 -SheetsOnly"
+    "asset-index": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/build_asset_index.ps1"
   }
 }
