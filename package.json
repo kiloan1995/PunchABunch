@@ -4,6 +4,9 @@
   "description": "Helper scripts for the Punch A Bunch Unreal project",
   "scripts": {
     "shrink-textures": "node Scripts/shrink-textures.mjs",
-    "shrink-textures:dry": "node Scripts/shrink-textures.mjs --dry-run"
+    "shrink-textures:dry": "node Scripts/shrink-textures.mjs --dry-run",
+    "previews": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/render_asset_previews.ps1",
+    "previews:all": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/render_asset_previews.ps1 -Force",
+    "previews:sheets": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/render_asset_previews.ps1 -SheetsOnly"
   }
 }
