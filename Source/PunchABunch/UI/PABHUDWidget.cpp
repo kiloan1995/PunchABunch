@@ -7,7 +7,6 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
-#include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -33,18 +32,6 @@ namespace
 		S->SetPosition(Pos);
 		S->SetAutoSize(true);
 		return S;
-	}
-
-	UProgressBar* MakeBar(UWidgetTree* Tree, const FLinearColor& Fill)
-	{
-		UProgressBar* Bar = Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-		FProgressBarStyle Style;
-		Style.SetBackgroundImage(PABUI::RoundedBrush(FLinearColor(0.2f, 0.1f, 0.05f, 0.6f), 8.f));
-		Style.SetFillImage(PABUI::RoundedBrush(FLinearColor::White, 8.f));
-		Bar->SetWidgetStyle(Style);
-		Bar->SetFillColorAndOpacity(Fill);
-		Bar->SetPercent(1.f);
-		return Bar;
 	}
 
 	USizeBox* Sized(UWidgetTree* Tree, UWidget* Content, float Width, float Height = 0.f)
@@ -130,24 +117,6 @@ void UPABHUDWidget::Build()
 	Banner->AddChildToVerticalBox(BannerBig)->SetHorizontalAlignment(HAlign_Center);
 	Banner->AddChildToVerticalBox(BannerSmall)->SetHorizontalAlignment(HAlign_Center);
 	Banner->SetVisibility(ESlateVisibility::HitTestInvisible);
-
-	// Gadget badge bottom-left
-	UBorder* GadgetPanel = PABUI::Panel(T, PABUI::Parchment, 20.f, 14.f);
-	UVerticalBox* GV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	GadgetName = PABUI::Text(T, TEXT("Gadget"), 24, PABUI::Gold);
-	GadgetHint = PABUI::Text(T, TEXT(""), 12, PABUI::Ink);
-	MeterLabel = PABUI::Text(T, TEXT("Mana"), 12, PABUI::Ink);
-	MeterBar = MakeBar(T, FLinearColor(0.3f, 0.55f, 1.f));
-	UTextBlock* BoostLabel = PABUI::Text(T, TEXT("Spark Burst (Space)"), 12, PABUI::Ink);
-	BoostBar = MakeBar(T, FLinearColor(1.f, 0.6f, 0.1f));
-	GV->AddChildToVerticalBox(GadgetName);
-	GV->AddChildToVerticalBox(GadgetHint)->SetPadding(FMargin(0, 0, 0, 8));
-	GV->AddChildToVerticalBox(MeterLabel);
-	GV->AddChildToVerticalBox(Sized(T, MeterBar, 300.f, 14.f))->SetPadding(FMargin(0, 2, 0, 6));
-	GV->AddChildToVerticalBox(BoostLabel);
-	GV->AddChildToVerticalBox(Sized(T, BoostBar, 300.f, 14.f))->SetPadding(FMargin(0, 2, 0, 0));
-	GadgetPanel->SetContent(GV);
-	Place(Root, GadgetPanel, FAnchors(0.f, 1.f), FVector2D(0.f, 1.f), FVector2D(20.f, -20.f));
 
 	ThornText = PABUI::Text(T, TEXT(""), 20, FLinearColor(0.6f, 1.f, 0.3f), true);
 	Place(Root, ThornText, FAnchors(0.5f, 1.f), FVector2D(0.5f, 1.f), FVector2D(0.f, -30.f));
@@ -406,36 +375,8 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	}
 	}
 
-	// Gadget badge
-	GadgetName->SetText(FText::FromString(GadgetStr));
-	GadgetHint->SetText(FText::FromString(PAB::GetGadgetHint(GS->CurrentGadget)));
 	if (Rider)
 	{
-		if (const UPABGadgetComponent* G = Rider->GetActiveGadget())
-		{
-			MeterBar->SetPercent(G->Meter);
-			switch (GS->CurrentGadget)
-			{
-			case EPABGadget::Magnet:
-				MeterLabel->SetText(FText::FromString(TEXT("Lodestone mana")));
-				MeterBar->SetFillColorAndOpacity(FLinearColor(0.3f, 0.55f, 1.f));
-				break;
-			case EPABGadget::Glove:
-				MeterLabel->SetText(FText::FromString(G->bActiveState ? TEXT("Charging haymaker!") : TEXT("Glove ready")));
-				MeterBar->SetFillColorAndOpacity(G->bActiveState ? FLinearColor(1.f, 0.2f, 0.1f) : FLinearColor(0.9f, 0.3f, 0.3f));
-				break;
-			case EPABGadget::Lance:
-				MeterLabel->SetText(FText::FromString(Rider->IsModifierActive() ? TEXT("Lance LOWERED") : TEXT("Thrust ready")));
-				MeterBar->SetFillColorAndOpacity(FLinearColor(1.f, 0.45f, 0.9f));
-				break;
-			default:
-				break;
-			}
-		}
-		if (const UPABBroomMovementComponent* Move = Rider->GetBroomMovement())
-		{
-			BoostBar->SetPercent(Move->GetBoostReadyAlpha());
-		}
 		const int32 Thorns = Rider->GetThornHits();
 		ThornText->SetText(FText::FromString(Thorns > 0 ? FString::Printf(TEXT("Prickled %d / %d"), Thorns, UPABTuning::Get()->BrambleHitsToKill) : FString()));
 		OOBShown = FMath::FInterpTo(OOBShown, Rider->IsDead() ? 0.f : Rider->GetOutOfBoundsAlpha(), DeltaTime, 8.f);

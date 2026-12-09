@@ -35,10 +35,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float BounceRestitution = 0.6f;
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float BumpImpulse = 650.f;
 
-	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostImpulse = 1100.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostDuration = 0.5f;
-	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostCooldown = 3.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostTurnMultiplier = 0.4f;
+	/** Max-speed multiplier while the boost key is held. */
+	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostSpeedMultiplier = 1.25f;
 
 	// ---------- Rules ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") int32 LivesPerRound = 3;

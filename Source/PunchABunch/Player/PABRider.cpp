@@ -53,7 +53,7 @@ APABRider::APABRider(const FObjectInitializer& ObjectInitializer)
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->SetUsingAbsoluteRotation(true);
 	CameraBoom->SetRelativeRotation(FRotator(-58.f, -90.f, 0.f));
-	CameraBoom->TargetArmLength = 3300.f;
+	CameraBoom->TargetArmLength = 2640.f;
 	CameraBoom->bDoCollisionTest = false;
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 5.f;

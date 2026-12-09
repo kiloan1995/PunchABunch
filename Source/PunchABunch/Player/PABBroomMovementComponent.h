@@ -7,7 +7,7 @@
 
 /**
  * Hover-broom movement: hold W to accelerate, release to glide to a stop; the broom turns toward the
- * controller's yaw (set from the mouse cursor) with limited turn rate, plus a predicted boost.
+ * controller's yaw (set from the mouse cursor) with limited turn rate; holding boost raises the max speed.
  * Inputs travel in the saved-move compressed flags so everything is client predicted.
  */
 UCLASS()
@@ -28,12 +28,8 @@ public:
 	/** Gadget-specific modifier (lance lowered, glove charging, magnet pulling). */
 	uint8 bWantsModifier : 1;
 
-	float BoostCooldownLeft = 0.f;
-	float BoostTimeLeft = 0.f;
-
-	bool IsBoosting() const { return BoostTimeLeft > 0.f; }
-	/** 1 = ready, 0 = just used. */
-	float GetBoostReadyAlpha() const;
+	/** True while the boost key is held and the broom is free to move (derived from input each tick). */
+	bool IsBoosting() const { return bBoostActive; }
 	void ResetBroomState();
 
 	virtual void SetDefaultMovementMode() override;
@@ -45,6 +41,9 @@ public:
 
 protected:
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
+
+private:
+	bool bBoostActive = false;
 };
 
 class FSavedMove_PABBroom : public FSavedMove_Character
@@ -55,14 +54,11 @@ public:
 	uint8 bSavedAccel : 1;
 	uint8 bSavedBoost : 1;
 	uint8 bSavedModifier : 1;
-	float SavedBoostCooldownLeft = 0.f;
-	float SavedBoostTimeLeft = 0.f;
 
 	virtual void Clear() override;
 	virtual uint8 GetCompressedFlags() const override;
 	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override;
 	virtual void SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override;
-	virtual void PrepMoveFor(ACharacter* C) override;
 };
 
 class FNetworkPredictionData_Client_PABBroom : public FNetworkPredictionData_Client_Character

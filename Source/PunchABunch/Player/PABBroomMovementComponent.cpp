@@ -21,17 +21,10 @@ UPABBroomMovementComponent::UPABBroomMovementComponent()
 	bRunPhysicsWithNoController = true;
 }
 
-float UPABBroomMovementComponent::GetBoostReadyAlpha() const
-{
-	const float Cooldown = UPABTuning::Get()->BoostCooldown;
-	return Cooldown > 0.f ? 1.f - FMath::Clamp(BoostCooldownLeft / Cooldown, 0.f, 1.f) : 1.f;
-}
-
 void UPABBroomMovementComponent::ResetBroomState()
 {
 	bWantsAccel = bWantsBoost = bWantsModifier = false;
-	BoostCooldownLeft = 0.f;
-	BoostTimeLeft = 0.f;
+	bBoostActive = false;
 	Velocity = FVector::ZeroVector;
 }
 
@@ -82,24 +75,16 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 		Rider->GetModifierMultipliers(SpeedMul, TurnMul);
 	}
 
-	// --- Boost ---
-	BoostCooldownLeft = FMath::Max(0.f, BoostCooldownLeft - DeltaTime);
-	BoostTimeLeft = FMath::Max(0.f, BoostTimeLeft - DeltaTime);
+	// --- Boost: held, constant max-speed multiplier ---
+	bBoostActive = bWantsBoost && !bFrozen;
+	if (bBoostActive)
+	{
+		SpeedMul *= T->BoostSpeedMultiplier;
+	}
 
 	FRotator Rot = UpdatedComponent->GetComponentRotation();
 	Rot.Pitch = 0.f;
 	Rot.Roll = 0.f;
-
-	if (bWantsBoost && BoostCooldownLeft <= 0.f && !bFrozen)
-	{
-		BoostCooldownLeft = T->BoostCooldown;
-		BoostTimeLeft = T->BoostDuration;
-		Velocity += Rot.Vector() * T->BoostImpulse;
-	}
-	if (BoostTimeLeft > 0.f)
-	{
-		TurnMul *= T->BoostTurnMultiplier;
-	}
 
 	// --- Steering toward the controller yaw (cursor) ---
 	const float Speed2D = Velocity.Size2D();
@@ -141,8 +126,8 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 		}
 		else if (Forward > MaxS)
 		{
-			// Above max (boost, knockback, speed modifier released): bleed off, faster without throttle.
-			Forward = FMath::FInterpTo(Forward, MaxS, DeltaTime, BoostTimeLeft > 0.f ? 0.6f : 2.5f);
+			// Above max (knockback, boost or speed modifier released): bleed off, faster without throttle.
+			Forward = FMath::FInterpTo(Forward, MaxS, DeltaTime, 2.5f);
 			if (!bWantsAccel)
 			{
 				Forward = FMath::Max(0.f, Forward - T->Deceleration * DeltaTime);
@@ -156,8 +141,7 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 		{
 			Forward = FMath::Max(0.f, Forward - T->Deceleration * DeltaTime);
 		}
-		const float Grip = BoostTimeLeft > 0.f ? T->Grip * 0.5f : T->Grip;
-		Lateral = FMath::FInterpTo(Lateral, 0.f, DeltaTime, Grip);
+		Lateral = FMath::FInterpTo(Lateral, 0.f, DeltaTime, T->Grip);
 	}
 
 	Velocity = Fwd * Forward + Right * Lateral;
@@ -200,8 +184,6 @@ void FSavedMove_PABBroom::Clear()
 {
 	Super::Clear();
 	bSavedAccel = bSavedBoost = bSavedModifier = false;
-	SavedBoostCooldownLeft = 0.f;
-	SavedBoostTimeLeft = 0.f;
 }
 
 uint8 FSavedMove_PABBroom::GetCompressedFlags() const
@@ -237,18 +219,6 @@ void FSavedMove_PABBroom::SetMoveFor(ACharacter* C, float InDeltaTime, FVector c
 		bSavedAccel = Move->bWantsAccel;
 		bSavedBoost = Move->bWantsBoost;
 		bSavedModifier = Move->bWantsModifier;
-		SavedBoostCooldownLeft = Move->BoostCooldownLeft;
-		SavedBoostTimeLeft = Move->BoostTimeLeft;
-	}
-}
-
-void FSavedMove_PABBroom::PrepMoveFor(ACharacter* C)
-{
-	Super::PrepMoveFor(C);
-	if (UPABBroomMovementComponent* Move = Cast<UPABBroomMovementComponent>(C->GetCharacterMovement()))
-	{
-		Move->BoostCooldownLeft = SavedBoostCooldownLeft;
-		Move->BoostTimeLeft = SavedBoostTimeLeft;
 	}
 }
 

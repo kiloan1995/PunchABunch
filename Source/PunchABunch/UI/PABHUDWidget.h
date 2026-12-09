@@ -8,13 +8,12 @@
 class UBorder;
 class UCanvasPanel;
 class UHorizontalBox;
-class UProgressBar;
 class UTextBlock;
 class UVerticalBox;
 class APABPlayerState;
 class UPABOptionsWidget;
 
-/** In-game HUD: player cards with hat-lives, banner, gadget badge, boost, scoreboard, pause menu. */
+/** In-game HUD: player cards with hat-lives, banner, scoreboard, pause menu. */
 UCLASS()
 class PUNCHABUNCH_API UPABHUDWidget : public UUserWidget
 {
@@ -52,11 +51,6 @@ private:
 	float OOBShown = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> BannerBig;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> BannerSmall;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> GadgetName;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> GadgetHint;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> MeterLabel;
-	UPROPERTY(Transient) TObjectPtr<UProgressBar> MeterBar;
-	UPROPERTY(Transient) TObjectPtr<UProgressBar> BoostBar;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> ThornText;
 	UPROPERTY(Transient) TObjectPtr<UBorder> ScorePanel;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> ScoreTitle;
