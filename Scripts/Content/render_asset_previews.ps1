@@ -1,5 +1,5 @@
 <#
-Renders previews of every static mesh under /Game/Fab and builds contact sheets.
+Renders previews of every static mesh in the project (all of /Game) and builds contact sheets.
 
   powershell -ExecutionPolicy Bypass -File Scripts\Content\render_asset_previews.ps1          # only new meshes
   powershell -ExecutionPolicy Bypass -File Scripts\Content\render_asset_previews.ps1 -Force   # everything again
@@ -17,7 +17,7 @@ level and leaves the editor open), then run this script with -SheetsOnly to join
 param(
     [switch]$Force,
     [switch]$SheetsOnly,
-    [string]$Root = "/Game/Fab",
+    [string]$Root = "/Game",
     [string]$Engine = "C:\Program Files\Epic Games\UE_5.9"
 )
 $ErrorActionPreference = "Stop"
@@ -35,22 +35,48 @@ if (-not $SheetsOnly) {
     $env:PAB_PREVIEW_QUIT = "1"   # this editor instance is ours: close it when done
     if ($Force -and (Test-Path $Out)) { Remove-Item (Join-Path $Out "*") -Recurse -Force }
     Write-Host "Rendering previews (editor runs minimized, quits by itself)..."
-    $EditorArgs = @("`"$Project`"", "-ExecutePythonScript=`"$Py`"", "-unattended", "-nosplash", "-nopause", "-NoLiveCoding", "-log=PABAssetPreviews.log")
+    # Not -ExecutePythonScript: that quits the editor as soon as the script returns, but the renderer keeps
+    # working over many editor ticks and quits the editor itself when done. "py <file>" via -ExecCmds does not.
+    $PyCmd = "py " + ($Py -replace '\\', '/')
+    $EditorArgs = @("`"$Project`"", "-ExecCmds=`"$PyCmd`"", "-unattended", "-nosplash", "-nopause", "-NoLiveCoding", "-log=PABAssetPreviews.log")
+    $LogPath = Join-Path (Split-Path $Project) "Saved\Logs\PABAssetPreviews.log"
+    $Started = Get-Date
     $P = Start-Process -FilePath (Join-Path $Engine "Engine\Binaries\Win64\UnrealEditor.exe") -ArgumentList $EditorArgs -WindowStyle Minimized -PassThru
-    $P.WaitForExit()
+
+    # Follow the editor log and echo the renderer's progress lines while it runs.
+    $Reader = $null
+    while (-not $P.HasExited) {
+        if (-not $Reader -and (Test-Path $LogPath) -and (Get-Item $LogPath).LastWriteTime -ge $Started) {
+            # (LastWriteTime, not CreationTime: Windows may carry over the old log's creation time.)
+            $Stream = [IO.File]::Open($LogPath, 'Open', 'Read', 'ReadWrite, Delete')
+            $Reader = New-Object IO.StreamReader($Stream)
+        }
+        if ($Reader) {
+            while ($null -ne ($Line = $Reader.ReadLine())) {
+                if ($Line -match 'PABPREVIEW (.*)') { Write-Host "  $($Matches[1])" }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    if ($Reader) {
+        while ($null -ne ($Line = $Reader.ReadLine())) {
+            if ($Line -match 'PABPREVIEW (.*)') { Write-Host "  $($Matches[1])" }
+        }
+        $Reader.Dispose()
+    }
     Write-Host "Editor exited with code $($P.ExitCode). Log: Saved\Logs\PABAssetPreviews.log"
 }
 
 # ------------------------------------------------------------------ join views, build sheets
 $IndexPath = Join-Path $Out "index.json"
 if (-not (Test-Path $IndexPath)) { throw "No index.json in $Out - did the render step fail? See Saved\Logs\PABAssetPreviews.log" }
-$Index = Get-Content $IndexPath -Raw | ConvertFrom-Json
+$Index = Get-Content $IndexPath -Raw -Encoding UTF8 | ConvertFrom-Json   # PS 5.1 would read it as ANSI otherwise
 
 $ViewsDir = Join-Path $Out "_views"
 foreach ($e in $Index) {
     $Final = Join-Path $Out $e.preview
     $Base = [IO.Path]::GetFileNameWithoutExtension($Final)
-    $V = @(0, 1) | ForEach-Object { Join-Path (Join-Path $ViewsDir $e.category) "${Base}__v$_.png" }
+    $V = @(0, 1) | ForEach-Object { Join-Path (Join-Path $ViewsDir (Split-Path (Split-Path $Final) -Leaf)) "${Base}__v$_.png" }
     if (-not ((Test-Path $V[0]) -and (Test-Path $V[1]))) { continue }
     $A = [Drawing.Image]::FromFile($V[0]); $B = [Drawing.Image]::FromFile($V[1])
     $Bmp = New-Object Drawing.Bitmap ($A.Width + $B.Width), $A.Height

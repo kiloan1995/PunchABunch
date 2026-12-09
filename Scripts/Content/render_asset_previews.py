@@ -1,8 +1,8 @@
 """
-Renders a preview of every static mesh under /Game/Fab (Megascans etc.) into Saved/AssetPreviews.
+Renders a preview of every static mesh in the project (all of /Game) into Saved/AssetPreviews.
 
 Run it through Scripts/Content/render_asset_previews.ps1 (launches the editor, then builds contact sheets),
-or by hand in an open editor via Tools > Execute Python Script (opens a temporary level; save your work first).
+or by hand in an open editor via Tools > Execute Python Script (opens a new unsaved map; save your work first).
 It runs inside the full editor (not a commandlet) so shaders compile and textures stream in between frames.
 
 Per mesh it writes:
@@ -10,7 +10,7 @@ Per mesh it writes:
 and one <out>/index.json with path, size (cm), triangle count, nanite flag and materials for every mesh.
 
 Already rendered meshes are skipped, so re-running after adding assets only renders the new ones.
-Set PAB_PREVIEW_FORCE=1 to render everything again. PAB_PREVIEW_ROOT overrides the content root (default /Game/Fab).
+Set PAB_PREVIEW_FORCE=1 to render everything again. PAB_PREVIEW_ROOT limits it to one content folder (default /Game).
 """
 import json
 import math
@@ -18,7 +18,7 @@ import os
 
 import unreal
 
-ROOT = os.environ.get("PAB_PREVIEW_ROOT", "/Game/Fab")
+ROOT = os.environ.get("PAB_PREVIEW_ROOT", "/Game")
 FORCE = os.environ.get("PAB_PREVIEW_FORCE", "0") == "1"
 # Set by the .ps1 runner (its own editor instance). Run by hand inside an open editor, the editor stays open.
 QUIT_WHEN_DONE = os.environ.get("PAB_PREVIEW_QUIT", "0") == "1"
@@ -34,7 +34,6 @@ FIGURE_HEIGHT = 180.0   # cm, grey "person" cylinder for scale
 VIEWS = [(-135.0, -28.0), (-90.0, -4.0)]
 
 eal = unreal.EditorAssetLibrary
-level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 editor_sub = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 
@@ -51,20 +50,33 @@ def find_meshes():
         if str(data.asset_class_path.asset_name) != "StaticMesh":
             continue
         pkg = str(data.package_name)
-        rel = pkg[len(ROOT):].strip("/").split("/")
-        # /Game/Fab/Megascans/<Category>/<AssetFolder>/... -> category & folder; fall back gracefully.
-        if len(rel) >= 3 and rel[0] == "Megascans":
-            category, folder = rel[1], rel[2]
+        # Path below /Game, without the package itself: e.g. [Fab, Megascans, 3D, Castle_Wall_sbfwH, Raw, ...].
+        rel = pkg[len("/Game"):].strip("/").split("/")[:-1] if pkg.startswith("/Game/") else pkg.strip("/").split("/")[:-1]
+        if len(rel) >= 4 and rel[0] == "Fab" and rel[1] == "Megascans":
+            # Megascans: category 3D / Plants, folder = the asset's own folder.
+            category, folder = rel[2], rel[3]
+        elif len(rel) >= 2:
+            # Anything else: top-level folder is the category, the next folder groups the mesh.
+            category, folder = rel[0], "_".join(rel[1:3])
         else:
-            category, folder = rel[0] if rel else "Misc", rel[1] if len(rel) > 1 else str(data.asset_name)
+            category, folder = (rel[0] if rel else "Root"), str(data.asset_name)
         out.append({"package": pkg, "object": str(data.package_name) + "." + str(data.asset_name),
                     "name": str(data.asset_name), "category": category, "folder": folder})
     out.sort(key=lambda m: (m["category"], m["folder"], m["name"]))
     return out
 
 
+def _safe(text):
+    # Plain ASCII file names: some asset folders contain emoji / dashes that trip up Windows tools.
+    return "".join(c if (c.isascii() and (c.isalnum() or c in "-_.")) else "_" for c in text)
+
+
+def base_name(m):
+    return _safe("%s__%s" % (m["folder"], m["name"]))
+
+
 def output_file(m):
-    return os.path.join(OUT_DIR, m["category"], "%s__%s.png" % (m["folder"], m["name"]))
+    return os.path.join(OUT_DIR, _safe(m["category"]), base_name(m) + ".png")
 
 
 class Renderer:
@@ -86,10 +98,14 @@ class Renderer:
 
     # ------------------------------------------------------------------ scene
     def build_scene(self):
-        level_sub.new_level("/Temp/PAB_AssetPreview")
+        # Unsaved blank map (/Temp/Untitled_N); nothing is written to disk.
+        unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
         self.world = editor_sub.get_editor_world()
+        if not self.world.get_path_name().startswith("/Temp/"):
+            # Never spawn the preview setup into a real map.
+            raise RuntimeError("could not open a temporary map (now in %s)" % self.world.get_path_name())
         sun = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 500), unreal.Rotator(0, -50, -40))
-        sun.light_component.set_intensity(6.0)
+        sun.light_component.set_intensity(3.142)
         sun.light_component.set_editor_property("atmosphere_sun_light", True)
         actor_sub.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
         sky = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 300))
@@ -113,9 +129,20 @@ class Renderer:
         cap.set_editor_property("capture_every_frame", False)
         cap.set_editor_property("capture_on_movement", False)
         cap.set_editor_property("fov_angle", FOV)
+        # Auto exposure off: fixed exposure, min = max brightness = 1.
+        flags = list(cap.get_editor_property("show_flag_settings"))
+        eye = unreal.EngineShowFlagsSetting()
+        eye.set_editor_property("show_flag_name", "EyeAdaptation")
+        eye.set_editor_property("enabled", False)
+        flags.append(eye)
+        cap.set_editor_property("show_flag_settings", flags)
         pps = cap.get_editor_property("post_process_settings")
         pps.set_editor_property("override_auto_exposure_method", True)
-        pps.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL)
+        pps.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_HISTOGRAM)
+        pps.set_editor_property("override_auto_exposure_min_brightness", True)
+        pps.set_editor_property("auto_exposure_min_brightness", 1.0)
+        pps.set_editor_property("override_auto_exposure_max_brightness", True)
+        pps.set_editor_property("auto_exposure_max_brightness", 1.0)
         pps.set_editor_property("override_auto_exposure_apply_physical_camera_exposure", True)
         pps.set_editor_property("auto_exposure_apply_physical_camera_exposure", False)
         pps.set_editor_property("override_auto_exposure_bias", True)
@@ -189,8 +216,8 @@ class Renderer:
         self.cap_actor.set_actor_location_and_rotation(cam, rot, False, True)
 
     def export_view(self, m, view_index):
-        name = "%s__%s__v%d" % (m["folder"], m["name"], view_index)
-        folder = os.path.join(OUT_DIR, "_views", m["category"])
+        name = "%s__v%d" % (base_name(m), view_index)
+        folder = os.path.join(OUT_DIR, "_views", _safe(m["category"]))
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name + ".png")
         unreal.RenderingLibrary.export_render_target(self.world, self.rt, folder, name + ".png")
