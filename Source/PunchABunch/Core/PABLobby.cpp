@@ -260,6 +260,17 @@ void APABLobbyPlayerController::BeginPlay()
 	}
 }
 
+void APABLobbyPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Viewport widgets outlive this controller on seamless travel into the arena.
+	if (Widget)
+	{
+		Widget->RemoveFromParent();
+		Widget = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
 void APABLobbyPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);

@@ -9,6 +9,7 @@
 #include "Core/PABTuning.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
+#include "HAL/IConsoleManager.h"
 #include "Player/PABPlayerController.h"
 #include "Player/PABRider.h"
 #include "TimerManager.h"
@@ -152,18 +153,7 @@ void APABGameMode::Tick(float DeltaSeconds)
 	case EPABPhase::MatchEnd:
 		if (bTimeUp)
 		{
-			UPABGameInstance* GI = GetPABGameInstance();
-			if (GI && GI->bFromLobby)
-			{
-				GI->bMatchInProgress = false;
-				GI->RoundIndex = 0;
-				SetPhase(EPABPhase::MatchEnd, 0.f); // hold the final scoreboard (and calm music) while traveling
-				GetWorld()->ServerTravel(UPABGameInstance::LobbyMap + TEXT("?listen"), false);
-			}
-			else
-			{
-				ReturnToLobby();
-			}
+			FinishMatch();
 		}
 		break;
 	default:
@@ -374,6 +364,67 @@ void APABGameMode::RequestLobbyGadget(APlayerController* Requestor, EPABGadget G
 	}
 }
 
+void APABGameMode::RequestReturnToLobby(APlayerController* Requestor)
+{
+	if (Requestor && Requestor->IsLocalController() && GetPABGameState()->Phase == EPABPhase::MatchEnd)
+	{
+		FinishMatch();
+	}
+}
+
+void APABGameMode::DebugEndRound()
+{
+	APABGameState* GS = GetPABGameState();
+	if (!GS || GS->Phase != EPABPhase::Playing || bRoundResolved)
+	{
+		return;
+	}
+	ResolveEliminations();
+	if (bRoundResolved)
+	{
+		return;
+	}
+	APABPlayerState* Winner = nullptr;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		APABPlayerState* P = Cast<APABPlayerState>(PS);
+		if (P && P->bInRound && P->Lives > 0 && (!Winner || P->Lives > Winner->Lives))
+		{
+			Winner = P;
+		}
+	}
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		APABPlayerState* P = Cast<APABPlayerState>(PS);
+		if (P && P != Winner && P->bInRound && P->RoundPlace == 0)
+		{
+			P->RoundPlace = 2;
+		}
+	}
+	EndRound(Winner);
+}
+
+void APABGameMode::FinishMatch()
+{
+	if (bFinishingMatch)
+	{
+		return;
+	}
+	UPABGameInstance* GI = GetPABGameInstance();
+	if (GI && GI->bFromLobby)
+	{
+		bFinishingMatch = true;
+		GI->bMatchInProgress = false;
+		GI->RoundIndex = 0;
+		SetPhase(EPABPhase::MatchEnd, 0.f); // hold the final scoreboard (and calm music) while traveling
+		GetWorld()->ServerTravel(UPABGameInstance::LobbyMap + TEXT("?listen"), false);
+	}
+	else
+	{
+		ReturnToLobby();
+	}
+}
+
 void APABGameMode::StartRoundHere()
 {
 	APABGameState* GS = GetPABGameState();
@@ -402,6 +453,13 @@ void APABGameMode::BeginPlaying()
 	GS->PlayStartTime = Now();
 	SetPhase(EPABPhase::Playing, 0.f);
 	PendingEliminated.Reset();
+	// Test helper: -PABAutoEndRound=N ends every round N seconds after it starts.
+	float AutoEnd = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PABAutoEndRound="), AutoEnd) && AutoEnd > 0.f)
+	{
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { DebugEndRound(); }), AutoEnd, false);
+	}
 	// Everyone flying now takes part in the round; late joiners (no lives) sit it out.
 	for (APlayerState* PS : GS->PlayerArray)
 	{
@@ -624,3 +682,14 @@ void APABGameMode::ReturnToLobby()
 	ResetBarrels();
 	RespawnEveryone();
 }
+
+static FAutoConsoleCommandWithWorld GPABEndRoundCmd(
+	TEXT("pab.EndRound"),
+	TEXT("Server: ends the running round now (test helper)."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		if (APABGameMode* GM = World ? World->GetAuthGameMode<APABGameMode>() : nullptr)
+		{
+			GM->DebugEndRound();
+		}
+	}));

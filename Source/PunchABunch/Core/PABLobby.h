@@ -63,6 +63,7 @@ class PUNCHABUNCH_API APABLobbyPlayerController : public APlayerController
 public:
 	APABLobbyPlayerController();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PlayerTick(float DeltaTime) override;
 
 	UFUNCTION(Server, Reliable) void ServerSetName(const FString& NewName);

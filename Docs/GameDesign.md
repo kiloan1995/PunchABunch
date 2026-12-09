@@ -27,7 +27,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - **Finish place:** the order in which wizards lose their last life. The last one flying finishes 1st. Wizards who lose their last life at the same moment (one barrel blast) share the better place.
 - **Points per place:** 1st 8, 2nd 6, 3rd 5, 4th 4, 5th 3, 6th 2, 7th 1, 8th 0 (`PlacementPoints` in the tuning). The bigger gap at the top rewards winning; every place you climb still pays.
 - **Tie-break** in the standings: more 1st places, then more knockouts.
-- **Scoreboard** after every round: place, knockouts and points of that round plus the tournament total. After the last round the final standings and awards are shown, then everyone returns to the lobby.
+- **Scoreboard** after every round: place, knockouts and points of that round plus the tournament total. After the last round the final standings and awards are shown. They stay up until the host presses *Back to the lobby*, which takes everybody back (`MatchEndTime` > 0 in the tuning returns automatically instead). Guests can hold *Hold to leave the lobby* for 2 s to leave the game for the main menu; letting go early resets the bar.
 - **Broom speed** (lobby, 0.5x to 2x, default 1x) scales top speed, acceleration and braking.
 - **Arenas:** a random order (each arena once before any repeats, never the same twice in a row), or one chosen arena on repeat. Rounds rotate gadgets (Magnet → Glove → Lance).
 - **Off the arena:** a hidden ~3 s timer starts. There's no number on screen, but the broom sputters, sinks and fades, and the screen edges darken. Fly back over the tiles to reset it.
@@ -141,6 +141,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 | `-PABAutoStart` | The host starts as soon as 2+ wizards are in and everyone is ready (once per session). |
 | `-PABAutoReady` | The guest marks itself ready automatically. |
 | `-PABRounds=N` | Sets the number of tournament rounds, for quick test matches. |
+| `-PABAutoEndRound=N` | Ends every round N seconds after it starts (most lives left wins). The console command `pab.EndRound` does the same once, on the host. |
 | `-PABMenuPage=1` / `2` | Opens the main menu on Play / Options. |
 | `-PABOptionsTab=1` | Opens the Options screen on the Audio tab. |
 | `-PABIgniteBarrels` | Lights every barrel 4 s after an arena loads, with an 8 s fuse. |

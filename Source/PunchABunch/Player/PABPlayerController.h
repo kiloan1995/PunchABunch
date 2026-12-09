@@ -20,12 +20,14 @@ public:
 	APABPlayerController();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
 
 	UFUNCTION(Server, Reliable) void ServerSetName(const FString& NewName);
 	UFUNCTION(Server, Reliable) void ServerRequestStart();
 	UFUNCTION(Server, Reliable) void ServerSetLobbyGadget(EPABGadget Gadget);
+	UFUNCTION(Server, Reliable) void ServerReturnToLobby();
 
 	void SetMenuOpen(bool bOpen);
 	bool IsMenuOpen() const { return bMenuOpen; }

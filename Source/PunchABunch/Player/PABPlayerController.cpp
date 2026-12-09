@@ -97,6 +97,17 @@ void APABPlayerController::BeginPlay()
 	// Music follows the game phase (APABGameState::OnRep_Phase).
 }
 
+void APABPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Viewport widgets outlive this controller on seamless travel (e.g. back to the lobby): take the HUD with us.
+	if (HUDWidget)
+	{
+		HUDWidget->RemoveFromParent();
+		HUDWidget = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
 void APABPlayerController::EnsureHUD()
 {
 	if (!IsLocalController())
@@ -135,6 +146,14 @@ void APABPlayerController::ServerSetLobbyGadget_Implementation(EPABGadget Gadget
 	if (APABGameMode* GM = GetWorld()->GetAuthGameMode<APABGameMode>())
 	{
 		GM->RequestLobbyGadget(this, Gadget);
+	}
+}
+
+void APABPlayerController::ServerReturnToLobby_Implementation()
+{
+	if (APABGameMode* GM = GetWorld()->GetAuthGameMode<APABGameMode>())
+	{
+		GM->RequestReturnToLobby(this);
 	}
 }
 

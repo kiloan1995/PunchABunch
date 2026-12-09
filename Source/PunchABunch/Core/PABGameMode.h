@@ -40,6 +40,10 @@ public:
 
 	void RequestStartMatch(APlayerController* Requestor);
 	void RequestLobbyGadget(APlayerController* Requestor, EPABGadget Gadget);
+	/** Host only, on the final scoreboard: takes everybody back to the lobby. */
+	void RequestReturnToLobby(APlayerController* Requestor);
+	/** Test helper: ends the running round now. The wizard with the most lives left wins, the others share 2nd. */
+	void DebugEndRound();
 
 	static EPABGadget GadgetForRound(int32 RoundIndex);
 
@@ -55,6 +59,8 @@ protected:
 	void EndMatch();
 	void TravelToNextArena();
 	void ReturnToLobby();
+	/** Leaves the final scoreboard: travel to the lobby screen, or back to the in-arena warm-up. */
+	void FinishMatch();
 	void RespawnRider(APABRider* Rider);
 	void RespawnEveryone();
 	void ResetBarrels();
@@ -72,4 +78,5 @@ protected:
 	/** Riders who lost their last life this frame: they share the same (best possible) place. */
 	TArray<TWeakObjectPtr<APABPlayerState>> PendingEliminated;
 	bool bResolveQueued = false;
+	bool bFinishingMatch = false;
 };

@@ -3,10 +3,14 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/ButtonSlot.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -151,6 +155,56 @@ void UPABHUDWidget::Build()
 	}
 	AwardsText = PABUI::Text(T, TEXT(""), 16, PABUI::Ink);
 	SV->AddChildToVerticalBox(AwardsText)->SetPadding(FMargin(0, 12, 0, 0));
+	// Final scoreboard only: the host takes everybody back to the lobby.
+	LobbyButton = UPABButton::Make(T, TEXT("Back to the lobby"), 22, PABUI::ButtonGreen, [this]()
+	{
+		APABPlayerController* PC = GetOwningPlayer<APABPlayerController>();
+		if (PC && !bLobbyRequested)
+		{
+			bLobbyRequested = true;
+			LobbyButton->SetIsEnabled(false);
+			LobbyButton->SetCaption(TEXT("Flying back..."));
+			PC->ServerReturnToLobby();
+		}
+	});
+	SV->AddChildToVerticalBox(Sized(T, LobbyButton, 340.f, 58.f))->SetHorizontalAlignment(HAlign_Center);
+	LobbyButton->SetVisibility(ESlateVisibility::Collapsed);
+	// Guests: a hold-to-confirm button; a bar fills behind the caption while it is held.
+	LeaveHoldButton = UPABButton::Make(T, TEXT("Hold to leave the lobby"), 20, PABUI::WaxRed, nullptr);
+	{
+		FButtonStyle HoldStyle = PABUI::ButtonStyle(PABUI::WaxRed);
+		HoldStyle.SetNormalPadding(FMargin(3.f));
+		HoldStyle.SetPressedPadding(FMargin(3.f));
+		LeaveHoldButton->SetStyle(HoldStyle);
+		UOverlay* Fill = T->ConstructWidget<UOverlay>(UOverlay::StaticClass());
+		UTextBlock* Caption = LeaveHoldButton->Label;
+		if (UButtonSlot* FillSlot = Cast<UButtonSlot>(LeaveHoldButton->SetContent(Fill)))
+		{
+			// Let the bar span the whole button, not just the caption.
+			FillSlot->SetHorizontalAlignment(HAlign_Fill);
+			FillSlot->SetVerticalAlignment(VAlign_Fill);
+			FillSlot->SetPadding(FMargin(0.f));
+		}
+		LeaveHoldProgress = T->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		FProgressBarStyle BarStyle;
+		BarStyle.SetBackgroundImage(PABUI::RoundedBrush(FLinearColor::Transparent, 12.f));
+		BarStyle.SetFillImage(PABUI::RoundedBrush(FLinearColor(1.f, 0.72f, 0.2f, 0.9f), 12.f));
+		LeaveHoldProgress->SetWidgetStyle(BarStyle);
+		LeaveHoldProgress->SetFillColorAndOpacity(FLinearColor::White);
+		LeaveHoldProgress->SetPercent(0.f);
+		LeaveHoldProgress->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UOverlaySlot* BarSlot = Fill->AddChildToOverlay(LeaveHoldProgress);
+		BarSlot->SetHorizontalAlignment(HAlign_Fill);
+		BarSlot->SetVerticalAlignment(VAlign_Fill);
+		UOverlaySlot* CaptionSlot = Fill->AddChildToOverlay(Caption);
+		CaptionSlot->SetHorizontalAlignment(HAlign_Center);
+		CaptionSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	SV->AddChildToVerticalBox(Sized(T, LeaveHoldButton, 340.f, 58.f))->SetHorizontalAlignment(HAlign_Center);
+	LeaveHoldButton->SetVisibility(ESlateVisibility::Collapsed);
+	ScoreTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+	AwardsText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	ScoreRows[0].Root->SetVisibility(ESlateVisibility::HitTestInvisible);
 	ScorePanel->SetContent(SV);
 	ScorePanel->SetVisibility(ESlateVisibility::Collapsed);
 	Place(Root, ScorePanel, FAnchors(0.5f, 0.6f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
@@ -227,20 +281,24 @@ void UPABHUDWidget::UpdateCards(const TArray<APABPlayerState*>& Players)
 
 void UPABHUDWidget::UpdateScoreboard(bool bVisible)
 {
-	ScorePanel->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	const APABGameState* GS = GetWorld() ? GetWorld()->GetGameState<APABGameState>() : nullptr;
+	const bool bMatchEnd = GS && GS->Phase == EPABPhase::MatchEnd;
+	// Only the final scoreboard takes clicks (its button); otherwise clicks must reach the game.
+	ScorePanel->SetVisibility(!bVisible ? ESlateVisibility::Collapsed : (bMatchEnd ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::HitTestInvisible));
 	if (!bVisible || !GS)
 	{
 		return;
 	}
 	const APABPlayerState* MyPS = GetOwningPlayerState<APABPlayerState>();
-	const bool bMatchEnd = GS->Phase == EPABPhase::MatchEnd;
+	const bool bHost = MyPS && MyPS->bIsHost;
+	LobbyButton->SetVisibility(bMatchEnd && bHost ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	LeaveHoldButton->SetVisibility(bMatchEnd && !bHost ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	const bool bRoundOver = GS->Phase == EPABPhase::RoundEnd;
 
 	// Round layout: this round's place, knockouts and points next to the tournament total.
 	// Final layout: the whole tournament.
 	static const TCHAR* RoundHeaders[NumScoreCols] = { TEXT("#"), TEXT("WIZARD"), TEXT("PLACE"), TEXT("KNOCKOUTS"), TEXT("ROUND"), TEXT("TOTAL") };
-	static const TCHAR* FinalHeaders[NumScoreCols] = { TEXT("#"), TEXT("WIZARD"), TEXT("1ST PLACES"), TEXT("KNOCKOUTS"), TEXT("BONKS"), TEXT("POINTS") };
+	static const TCHAR* FinalHeaders[NumScoreCols] = { TEXT("#"), TEXT("WIZARD"), TEXT("WINS"), TEXT("KNOCKOUTS"), TEXT("BONKS"), TEXT("POINTS") };
 	for (int32 c = 0; c < NumScoreCols; ++c)
 	{
 		ScoreRows[0].Cols[c]->SetText(FText::FromString(bMatchEnd ? FinalHeaders[c] : RoundHeaders[c]));
@@ -325,6 +383,31 @@ void UPABHUDWidget::UpdateScoreboard(bool bVisible)
 		Title = FString::Printf(TEXT("Round %d of %d%s"), GS->RoundNumber, GS->TotalRounds, bRoundOver ? TEXT(" - Results") : TEXT(""));
 	}
 	ScoreTitle->SetText(FText::FromString(Title));
+}
+
+void UPABHUDWidget::UpdateLeaveHold(float DeltaTime)
+{
+	const bool bActive = LeaveHoldButton->GetVisibility() == ESlateVisibility::Visible;
+	if (!bActive || bLeaving || !LeaveHoldButton->IsPressed())
+	{
+		LeaveHeld = 0.f; // released early: start over
+	}
+	else
+	{
+		LeaveHeld += DeltaTime;
+		if (LeaveHeld >= LeaveHoldTime)
+		{
+			bLeaving = true;
+			LeaveHeld = LeaveHoldTime;
+			LeaveHoldButton->SetCaption(TEXT("Leaving..."));
+			PABAudio::Play(this, EPABSfx::Click, 0.8f, 0.f);
+			if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>())
+			{
+				PC->LeaveGame();
+			}
+		}
+	}
+	LeaveHoldProgress->SetPercent(bLeaving ? 1.f : LeaveHeld / LeaveHoldTime);
 }
 
 void UPABHUDWidget::UpdateHUD(float DeltaTime)
@@ -426,7 +509,7 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	{
 		const APABPlayerState* C = GS->Champion;
 		SetBanner(C ? FString::Printf(TEXT("%s is the Grand Broom Champion!"), *C->GetPlayerName()) : TEXT("Tournament over!"),
-			C ? FString::Printf(TEXT("%d points  -  back to the lobby soon..."), C->TotalPoints) : TEXT("Back to the lobby soon..."),
+			C ? FString::Printf(TEXT("%d points"), C->TotalPoints) : FString(),
 			C ? PAB::GetHouseColor(C->ColorIndex) : PABUI::Gold);
 		break;
 	}
@@ -449,6 +532,7 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 
 	const bool bShowScores = PC->IsScoreboardHeld() || GS->Phase == EPABPhase::RoundEnd || GS->Phase == EPABPhase::MatchEnd;
 	UpdateScoreboard(bShowScores);
+	UpdateLeaveHold(DeltaTime);
 	if (!PC->IsMenuOpen())
 	{
 		bOptionsOpen = false;

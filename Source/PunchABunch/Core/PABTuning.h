@@ -50,7 +50,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float OutOfBoundsGrace = 3.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float CountdownTime = 3.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float RoundEndTime = 8.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Rules") float MatchEndTime = 15.f;
+	/** Seconds the final scoreboard stays up before everyone returns to the lobby. 0 = until the host presses "Back to the lobby". */
+	UPROPERTY(Config, EditAnywhere, Category = "Rules") float MatchEndTime = 0.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float KillCreditTime = 4.f;
 
 	int32 GetPlacementPoints(int32 Place) const
