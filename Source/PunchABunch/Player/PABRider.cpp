@@ -660,6 +660,27 @@ void APABRider::UpdateVisuals(float DeltaSeconds)
 		VisualRoot->SetRelativeScale3D(FVector(1.f));
 	}
 
+	// Out-of-bounds timer: the wizard itself pulses red, faster and stronger the closer the grace time is to running out.
+	if (RobeMat && HatMat)
+	{
+		if (OOBAlpha > 0.f && !bDead)
+		{
+			const FLinearColor Red(1.f, 0.02f, 0.01f);
+			const float OOBPulse = 0.5f + 0.5f * FMath::Sin(Time * FMath::Lerp(5.f, 22.f, OOBAlpha * OOBAlpha));
+			const float Mix = FMath::Clamp(OOBAlpha * 0.6f + 0.4f * OOBPulse, 0.f, 1.f);
+			const FLinearColor House = PAB::GetHouseColor(AppliedColorIndex);
+			PABVisuals::SetColor(RobeMat, FMath::Lerp(House, Red, Mix), (0.5f + 3.f * OOBAlpha) * OOBPulse);
+			PABVisuals::SetColor(HatMat, FMath::Lerp(House * 0.55f, Red, Mix), (0.5f + 3.f * OOBAlpha) * OOBPulse);
+			bOOBTinted = true;
+		}
+		else if (bOOBTinted)
+		{
+			bOOBTinted = false;
+			AppliedColorIndex = -1;
+			ApplyHouseColor();
+		}
+	}
+
 	// Blink while invulnerable
 	if (!bDead)
 	{

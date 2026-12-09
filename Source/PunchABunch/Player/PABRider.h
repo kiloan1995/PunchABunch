@@ -159,6 +159,7 @@ protected:
 
 	// Cosmetic
 	int32 AppliedColorIndex = -1;
+	bool bOOBTinted = false;
 	EPABGadget ShownGadget = EPABGadget::MAX;
 	float VisualYawRate = 0.f;
 	float LastYaw = 0.f;

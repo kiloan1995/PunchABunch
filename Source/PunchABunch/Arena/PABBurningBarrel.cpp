@@ -419,11 +419,13 @@ void APABBurningBarrel::Tick(float DeltaSeconds)
 	VisualRoot->SetRelativeScale3D(FVector(Swell, Swell, 1.f + 0.03f * Urgency));
 	if (BodyMat)
 	{
-		PABVisuals::SetColor(BodyMat, FMath::Lerp(WoodColor, FLinearColor(1.f, 0.35f, 0.05f), Urgency), Urgency * (0.5f + 2.5f * Pulse));
+		PABVisuals::SetColor(BodyMat, FMath::Lerp(WoodColor, FLinearColor(1.f, 0.02f, 0.01f), Urgency), (0.4f + 1.5f * Urgency) * (0.4f + 3.f * Pulse));
 	}
 	if (FireLight)
 	{
-		FireLight->SetIntensity((60.f + 140.f * Urgency) * (0.8f + 0.2f * FMath::Sin(Time * 17.f)));
+		// The fuse reads as a red glow that pulses faster and brighter until the blast.
+		FireLight->SetLightColor(FMath::Lerp(FireColor, FLinearColor(1.f, 0.03f, 0.02f), Urgency));
+		FireLight->SetIntensity((60.f + 140.f * Urgency) * (0.55f + 0.45f * Pulse));
 	}
 	if (Flames)
 	{
