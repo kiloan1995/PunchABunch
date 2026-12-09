@@ -54,6 +54,7 @@ namespace PAB
 			{ TEXT("/Game/PAB/Maps/L_Greenhouse"), TEXT("Sunflower Greenhouse") },
 			{ TEXT("/Game/PAB/Maps/L_Clocktower"), TEXT("Moonlit Clocktower") },
 			{ TEXT("/Game/PAB/Maps/L_CastleCourtyard"), TEXT("Castle Courtyard") },
+			{ TEXT("/Game/PAB/L_CustomCastle"), TEXT("Floating Ruins") },
 		};
 		return Arenas;
 	}

@@ -110,6 +110,11 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
   - Shows the wizard list with HOST / READY tags and the host's LAN IP.
   - Everyone picks a house color.
   - The host sets the rules: lives per round, broom speed, and the arena (random order, or one arena on repeat). The arena list is `PAB::GetArenas()` in `Core/PABTypes.cpp`.
+- **Making a hand-built map an arena** (example: `L_CustomCastle`, "Floating Ruins", set up by `Scripts/Content/setup_custom_castle_arena.py`):
+  - The walkable ground sits at about Z = 0; riders hover at Z = 130 and sweep a capsule (radius 48, half height 62), so anything that blocks Pawn between Z 68 and 192 is a wall.
+  - The out-of-bounds (death) timer runs while a downward trace on the **ArenaFloor** channel finds nothing below the rider. Exactly one invisible mesh should block that channel: everything else (cliffs, rocks below the edge, docks, distant islands) must ignore it, or a rider knocked off above it never dies. Note that the BlockAll profile also blocks ArenaFloor. Holes and cracks are left out of the floor mesh, so they count as off the arena.
+  - Add 8 PlayerStarts at Z = 130 on open ground, then add the map to `PAB::GetArenas()`.
+  - Check the result in game with the console command `pab.ArenaMap [cell cm]`: it logs a top-down text map (`#` arena, `.` off the arena, `S` spawn).
   - Guests press *I'm ready!*. The host's *Start* button unlocks once every guest is ready.
 - **Match:** the arenas use the lobby's rules. When the match ends, everyone returns to the lobby.
 - **In game:** Esc opens the pause menu (Resume / Options / Leave).

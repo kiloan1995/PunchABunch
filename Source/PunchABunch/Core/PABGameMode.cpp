@@ -693,3 +693,47 @@ static FAutoConsoleCommandWithWorld GPABEndRoundCmd(
 			GM->DebugEndRound();
 		}
 	}));
+
+// Dev helper: logs a top-down text map of where riders count as over the arena (ArenaFloor trace, same as the
+// out-of-bounds check). '#' = arena, '.' = off the arena (death timer runs), 'S' = player start. Arg: cell size in cm.
+static FAutoConsoleCommandWithWorldAndArgs GPABArenaMapCmd(
+	TEXT("pab.ArenaMap"),
+	TEXT("Logs a text map of the arena floor ('#' safe, '.' off the arena, 'S' spawn). Arg: cell size cm (default 100)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World)
+		{
+			return;
+		}
+		const float Cell = Args.Num() > 0 ? FMath::Max(25.f, FCString::Atof(*Args[0])) : 100.f;
+		const float Z = UPABTuning::Get()->HoverHeight;
+		TArray<FVector2D> Starts;
+		for (TActorIterator<APlayerStart> It(World); It; ++It)
+		{
+			Starts.Add(FVector2D(It->GetActorLocation()));
+		}
+		// Bounds: everything that blocks the ArenaFloor channel lies inside this box.
+		const float Extent = 3000.f;
+		int32 Safe = 0, Total = 0;
+		UE_LOG(LogTemp, Display, TEXT("PAB ArenaMap %s, cell %.0f cm, x -> right, y -> down"), *World->GetMapName(), Cell);
+		for (float Y = -Extent; Y <= Extent; Y += Cell)
+		{
+			FString Row;
+			for (float X = -Extent; X <= Extent; X += Cell)
+			{
+				FHitResult Hit;
+				const FVector Start(X, Y, Z);
+				const bool bFloor = World->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 5000.f), ECC_ArenaFloor, FCollisionQueryParams(SCENE_QUERY_STAT(PABArenaMap), false));
+				bool bStart = false;
+				for (const FVector2D& S : Starts)
+				{
+					bStart |= FMath::Abs(S.X - X) <= Cell * 0.5f && FMath::Abs(S.Y - Y) <= Cell * 0.5f;
+				}
+				Row += bStart ? TEXT("S") : (bFloor ? TEXT("#") : TEXT("."));
+				Safe += bFloor ? 1 : 0;
+				Total++;
+			}
+			UE_LOG(LogTemp, Display, TEXT("PAB ArenaMap %6.0f %s"), Y, *Row);
+		}
+		UE_LOG(LogTemp, Display, TEXT("PAB ArenaMap: %d of %d cells over the arena, %d player starts"), Safe, Total, Starts.Num());
+	}));
