@@ -43,30 +43,40 @@ enum class EPABArenaTheme : uint8
 	Clocktower
 };
 
-UENUM(BlueprintType)
-enum class EPABArenaRotation : uint8
-{
-	Alternate,
-	GreenhouseOnly,
-	ClocktowerOnly
-};
-
 /** Host-chosen match rules, set in the lobby and carried across arena travel by the GameInstance. */
 USTRUCT(BlueprintType)
 struct FPABMatchSettings
 {
 	GENERATED_BODY()
 
-	UPROPERTY(BlueprintReadWrite) int32 RoundsToWin = 3;
+	/** Rounds in one tournament (not exposed in the lobby; from tuning or -PABRounds=N). */
+	UPROPERTY(BlueprintReadWrite) int32 Rounds = 3;
 	UPROPERTY(BlueprintReadWrite) int32 LivesPerRound = 3;
-	UPROPERTY(BlueprintReadWrite) EPABArenaTheme FirstArena = EPABArenaTheme::Greenhouse;
-	UPROPERTY(BlueprintReadWrite) EPABArenaRotation Rotation = EPABArenaRotation::Alternate;
+	/** Scales broom top speed, acceleration and braking. */
+	UPROPERTY(BlueprintReadWrite) float SpeedMultiplier = 1.f;
+	/** Index into PAB::GetArenas() played every round, or INDEX_NONE for a random order. */
+	UPROPERTY(BlueprintReadWrite) int32 ArenaIndex = INDEX_NONE;
+};
+
+/** One playable arena map. */
+struct FPABArenaInfo
+{
+	FString Map;
+	FString Name;
 };
 
 namespace PAB
 {
-	PUNCHABUNCH_API FString GetArenaName(EPABArenaTheme Arena);
-	PUNCHABUNCH_API FString GetRotationName(EPABArenaRotation Rotation);
+	/** Every arena the tournament can visit. Add new arena maps here. */
+	PUNCHABUNCH_API const TArray<FPABArenaInfo>& GetArenas();
+	/** Display name for an arena map path (long package name), empty if unknown. */
+	PUNCHABUNCH_API FString GetArenaNameForMap(const FString& Map);
+	/** Speed multipliers the lobby offers. */
+	PUNCHABUNCH_API const TArray<float>& GetSpeedOptions();
+	PUNCHABUNCH_API int32 GetSpeedOptionIndex(float Multiplier);
+	PUNCHABUNCH_API FString GetSpeedName(float Multiplier);
+	/** "1st", "2nd", ... */
+	PUNCHABUNCH_API FString GetPlaceName(int32 Place);
 	PUNCHABUNCH_API FLinearColor GetHouseColor(int32 Index);
 	PUNCHABUNCH_API FString GetHouseName(int32 Index);
 	PUNCHABUNCH_API FString GetGadgetName(EPABGadget Gadget);

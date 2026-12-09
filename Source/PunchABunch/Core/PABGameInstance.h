@@ -8,8 +8,6 @@
 #include "PABGameInstance.generated.h"
 
 class FOnlineSessionSearch;
-class UAudioComponent;
-enum class EPABMusic : uint8;
 
 USTRUCT()
 struct FPABServerEntry
@@ -30,8 +28,6 @@ class PUNCHABUNCH_API UPABGameInstance : public UGameInstance
 public:
 	static const FString MenuMap;
 	static const FString LobbyMap;
-	static const FString FirstArenaMap;
-	static const FString SecondArenaMap;
 	static constexpr int32 MaxPlayers = 8;
 
 	virtual void Init() override;
@@ -44,6 +40,8 @@ public:
 	bool bFromLobby = false;
 	UPROPERTY() FPABMatchSettings MatchSettings;
 	int32 RoundIndex = 0;
+	/** Arena map per round of the running tournament (built when the match starts). */
+	TArray<FString> ArenaOrder;
 	EPABGadget LobbyGadget = EPABGadget::Glove;
 
 	UPROPERTY() FString PlayerName;
@@ -60,13 +58,14 @@ public:
 	void JoinByAddress(const FString& Address);
 	void LeaveToMenu();
 
-	static FString GetArenaMap(EPABArenaTheme Arena);
-	/** Map for the given round index according to the host's rotation setting. */
+	/**
+	 * Picks the arena for every round: the chosen arena on repeat, or a random order that uses every
+	 * arena once before any repeats and never plays the same one twice in a row.
+	 * FirstMap (optional) is forced into round 1 for random orders (a match started inside an arena).
+	 */
+	void BuildArenaOrder(const FString& FirstMap = FString());
 	FString GetArenaMapForRound(int32 Round) const;
 
-	// Music (local)
-	void PlayMusic(EPABMusic Music);
-	void RefreshMusicVolume();
 
 private:
 	IOnlineSessionPtr GetSessions() const;
@@ -77,8 +76,6 @@ private:
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
 
-	UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicComponent;
-	EPABMusic CurrentMusic;
 
 	TSharedPtr<FOnlineSessionSearch> Search;
 	FDelegateHandle CreateHandle;

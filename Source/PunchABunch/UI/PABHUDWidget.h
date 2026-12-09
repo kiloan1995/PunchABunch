@@ -35,15 +35,17 @@ private:
 		UBorder* Hats[MaxHats] = {};
 	};
 
+	static constexpr int32 NumScoreCols = 6;
+
 	struct FScoreRow
 	{
-		UHorizontalBox* Root = nullptr;
-		UTextBlock* Cols[5] = {};
+		UBorder* Root = nullptr;
+		UTextBlock* Cols[NumScoreCols] = {};
 	};
 
 	void Build();
 	void UpdateCards(const TArray<APABPlayerState*>& Players);
-	void UpdateScoreboard(const TArray<APABPlayerState*>& Players, bool bVisible, bool bMatchEnd);
+	void UpdateScoreboard(bool bVisible);
 	void SetBanner(const FString& Big, const FString& Small, const FLinearColor& Color);
 
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> Root;

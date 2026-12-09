@@ -6,7 +6,7 @@
 #include "Core/PABPlayerState.h"
 #include "Core/PABTuning.h"
 #include "EngineUtils.h"
-#include "FX/PABAudio.h"
+#include "FX/PABMusic.h"
 #include "Net/UnrealNetwork.h"
 #include "SocketSubsystem.h"
 #include "UI/PABLobbyWidget.h"
@@ -149,19 +149,22 @@ void APABLobbyGameMode::ChangeSetting(APlayerController* PC, EPABLobbySetting Se
 	FPABMatchSettings& S = GS->Settings;
 	switch (Setting)
 	{
-	case EPABLobbySetting::RoundsToWin:
-		S.RoundsToWin = FMath::Clamp(S.RoundsToWin + Dir, 1, 9);
-		break;
 	case EPABLobbySetting::Lives:
 		S.LivesPerRound = FMath::Clamp(S.LivesPerRound + Dir, 1, 5);
 		break;
-	case EPABLobbySetting::FirstArena:
-		S.FirstArena = S.FirstArena == EPABArenaTheme::Greenhouse ? EPABArenaTheme::Clocktower : EPABArenaTheme::Greenhouse;
-		break;
-	case EPABLobbySetting::Rotation:
+	case EPABLobbySetting::Speed:
 	{
-		const int32 Count = 3;
-		S.Rotation = static_cast<EPABArenaRotation>((static_cast<int32>(S.Rotation) + Dir + Count) % Count);
+		const TArray<float>& Options = PAB::GetSpeedOptions();
+		const int32 Index = FMath::Clamp(PAB::GetSpeedOptionIndex(S.SpeedMultiplier) + Dir, 0, Options.Num() - 1);
+		S.SpeedMultiplier = Options[Index];
+		break;
+	}
+	case EPABLobbySetting::Arena:
+	{
+		// Slot 0 = random order, slot i = arena i-1 on repeat.
+		const int32 Count = PAB::GetArenas().Num() + 1;
+		const int32 Slot = (S.ArenaIndex + 1 + (Dir >= 0 ? 1 : -1) + Count) % Count;
+		S.ArenaIndex = Slot - 1;
 		break;
 	}
 	}
@@ -201,6 +204,7 @@ void APABLobbyGameMode::StartMatch(APlayerController* PC)
 	GI->bMatchInProgress = true;
 	GI->bFromLobby = true;
 	GI->RoundIndex = 0;
+	GI->BuildArenaOrder();
 	for (APlayerState* PS : GS->PlayerArray)
 	{
 		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
@@ -242,9 +246,9 @@ void APABLobbyPlayerController::BeginPlay()
 		SetViewTarget(*It);
 		break;
 	}
-	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	if (UPABMusicSubsystem* Music = UPABMusicSubsystem::Get(this))
 	{
-		GI->PlayMusic(EPABMusic::Menu);
+		Music->SetBaseMood(EPABMusicMood::Calm);
 	}
 	Widget = CreateWidget<UPABLobbyWidget>(this, UPABLobbyWidget::StaticClass());
 	if (Widget)

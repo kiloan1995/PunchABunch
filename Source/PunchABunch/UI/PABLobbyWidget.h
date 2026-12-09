@@ -44,10 +44,9 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> Tip;
 
 	FRow Rows[MaxRows];
-	TSharedPtr<FPABSelector> RoundsSel;
 	TSharedPtr<FPABSelector> LivesSel;
+	TSharedPtr<FPABSelector> SpeedSel;
 	TSharedPtr<FPABSelector> ArenaSel;
-	TSharedPtr<FPABSelector> RotationSel;
 	bool bLastReady = false;
 	int32 TipIndex = 0;
 	float TipTimer = 0.f;

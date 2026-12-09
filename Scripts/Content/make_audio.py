@@ -1,11 +1,14 @@
 """
 Punch A Bunch - placeholder audio generator.
 
-Synthesizes cute placeholder sound effects and two seamless music loops with plain Python
+Synthesizes cute placeholder sound effects and three seamless music loops with plain Python
 (no dependencies), then imports them as SoundWaves into /Game/PAB/Audio:
   S_Click, S_Hover, S_Boost, S_Jab, S_Haymaker, S_Hit, S_Poof, S_Push, S_Thrust, S_Clash,
   S_Portal, S_Prick, S_Boing, S_Countdown, S_Go, S_RoundWin, S_Ready, S_Ignite, S_Sizzle, S_Explosion,
-  MUS_Menu (calm music-box loop), MUS_Battle (bouncy loop)
+  MUS_Menu (calm music-box loop), MUS_Battle (bouncy loop), MUS_Quick (frantic action loop)
+
+Set the environment variable PAB_AUDIO_ONLY to a comma-separated list of names (e.g. MUS_Quick)
+to generate and import only those, leaving every other sound untouched.
 
 The game looks sounds up by these names, so you can replace any of them with real audio later
 by importing a file with the same name.
@@ -313,9 +316,8 @@ def music_menu():
     return o
 
 
-def music_battle():
+def music_battle(bpm=128.0, frantic=False):
     rng = random.Random(3)
-    bpm = 128.0
     beat = 60.0 / bpm
     bars = 8
     o = buf(bars * 4 * beat)
@@ -331,13 +333,17 @@ def music_battle():
             if b in (1, 3):
                 noise(o, tb, 0.2, 0.45, decay=18, lp_from=0.5, lp_to=0.5, wrap=True, rng=rng)  # snare
                 tone(o, tb, 0.12, 210, 0.25, decay=25, wrap=True)
-            noise(o, tb + beat / 2, 0.05, 0.18, decay=60, lp_from=0.5, lp_to=0.5, hp=True, wrap=True, rng=rng)  # hat
+            for h in ((0.25, 0.5, 0.75) if frantic else (0.5,)):
+                noise(o, tb + h * beat, 0.05, 0.18, decay=60, lp_from=0.5, lp_to=0.5, hp=True, wrap=True, rng=rng)  # hat
             for e in range(2):                                                               # bouncy bass
                 tone(o, tb + e * beat / 2, beat / 2, root * (2 if e else 1), 0.35, decay=7, wave_kind="square", wrap=True)
         for s in range(16):                                                                  # arpeggio
             n = chord[(s + (s // 4)) % 3]
             f = note_hz(n) * (2 if s % 8 >= 6 else 1)
             tone(o, t0 + s * beat / 4, 0.25, f, 0.12, decay=12, wave_kind="tri", wrap=True)
+        if frantic:                                                                          # urgent lead stabs on every off-beat
+            for b in range(4):
+                tone(o, t0 + b * beat + beat / 2, 0.18, note_hz(chord[(bar + b) % 3]) * 2, 0.13, decay=10, wave_kind="square", wrap=True)
         if bar % 2 == 1:                                                                     # little lead lick
             lick = [chord[2], chord[1], chord[0], chord[1]]
             for k, n in enumerate(lick):
@@ -352,7 +358,12 @@ SOUNDS = {
     "S_Boing": sfx_boing, "S_Countdown": sfx_countdown, "S_Go": sfx_go, "S_RoundWin": sfx_round_win,
     "S_Ready": sfx_ready, "S_Ignite": sfx_ignite, "S_Sizzle": sfx_sizzle, "S_Explosion": sfx_explosion,
 }
-MUSIC = {"MUS_Menu": music_menu, "MUS_Battle": music_battle}
+def music_quick():
+    return music_battle(bpm=164.0, frantic=True)
+
+
+MUSIC = {"MUS_Menu": music_menu, "MUS_Battle": music_battle, "MUS_Quick": music_quick}
+ONLY = {n.strip() for n in os.environ.get("PAB_AUDIO_ONLY", "").split(",") if n.strip()}
 
 
 def generate(out_dir):
@@ -360,6 +371,8 @@ def generate(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     paths = {}
     for name, fn in list(SOUNDS.items()) + list(MUSIC.items()):
+        if ONLY and name not in ONLY:
+            continue
         path = os.path.join(out_dir, name + ".wav")
         write_wav(path, fn(), peak=0.7 if name.startswith("MUS_") else 0.85)
         paths[name] = path
@@ -381,6 +394,8 @@ def import_into_unreal(paths):
         tasks.append(task)
     tools.import_asset_tasks(tasks)
     for name in MUSIC:
+        if name not in paths:
+            continue
         wav = unreal.load_asset("/Game/PAB/Audio/" + name)
         if wav:
             wav.set_editor_property("looping", True)

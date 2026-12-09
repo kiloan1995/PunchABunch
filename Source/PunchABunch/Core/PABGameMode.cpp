@@ -45,6 +45,11 @@ int32 APABGameMode::GetLivesPerRound() const
 	return FMath::Max(1, GI ? GI->MatchSettings.LivesPerRound : UPABTuning::Get()->LivesPerRound);
 }
 
+FString APABGameMode::GetCurrentMapPath() const
+{
+	return UWorld::RemovePIEPrefix(GetWorld()->GetPackage()->GetName());
+}
+
 EPABGadget APABGameMode::GadgetForRound(int32 RoundIndex)
 {
 	return static_cast<EPABGadget>(FMath::Abs(RoundIndex) % static_cast<int32>(EPABGadget::MAX));
@@ -63,9 +68,11 @@ void APABGameMode::BeginPlay()
 	APABGameState* GS = GetPABGameState();
 	UPABGameInstance* GI = GetPABGameInstance();
 	const UPABTuning* T = UPABTuning::Get();
-	GS->RoundsToWin = GI ? FMath::Max(1, GI->MatchSettings.RoundsToWin) : T->RoundsToWin;
+	GS->TotalRounds = FMath::Max(1, GI ? GI->MatchSettings.Rounds : T->TournamentRounds);
 	GS->LivesPerRound = GetLivesPerRound();
-	GS->ArenaName = Island ? Island->ArenaName : TEXT("Arena");
+	GS->SpeedMultiplier = GI ? FMath::Clamp(GI->MatchSettings.SpeedMultiplier, 0.25f, 3.f) : 1.f;
+	const FString RegistryName = PAB::GetArenaNameForMap(GetCurrentMapPath());
+	GS->ArenaName = Island && !Island->ArenaName.IsEmpty() ? Island->ArenaName : (RegistryName.IsEmpty() ? TEXT("Arena") : RegistryName);
 
 	if (GI && GI->bMatchInProgress)
 	{
@@ -107,6 +114,7 @@ void APABGameMode::SetPhase(EPABPhase NewPhase, float Duration)
 	GS->Phase = NewPhase;
 	GS->PhaseEndTime = Duration > 0.f ? Now() + Duration : 0.f;
 	bRoundResolved = NewPhase != EPABPhase::Playing && NewPhase != EPABPhase::Countdown;
+	GS->OnRep_Phase(); // the listen server's own player
 }
 
 void APABGameMode::Tick(float DeltaSeconds)
@@ -131,10 +139,9 @@ void APABGameMode::Tick(float DeltaSeconds)
 	case EPABPhase::RoundEnd:
 		if (bTimeUp)
 		{
-			const APABPlayerState* W = GS->RoundWinner;
-			if (W && W->RoundWins >= GS->RoundsToWin)
+			if (GS->IsLastRound())
 			{
-				SetPhase(EPABPhase::MatchEnd, T->MatchEndTime);
+				EndMatch();
 			}
 			else
 			{
@@ -150,7 +157,7 @@ void APABGameMode::Tick(float DeltaSeconds)
 			{
 				GI->bMatchInProgress = false;
 				GI->RoundIndex = 0;
-				SetPhase(EPABPhase::Countdown, 0.f); // freeze while traveling
+				SetPhase(EPABPhase::MatchEnd, 0.f); // hold the final scoreboard (and calm music) while traveling
 				GetWorld()->ServerTravel(UPABGameInstance::LobbyMap + TEXT("?listen"), false);
 			}
 			else
@@ -219,7 +226,7 @@ void APABGameMode::Logout(AController* Exiting)
 {
 	Super::Logout(Exiting);
 	FTimerHandle Handle;
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { CheckRoundEnd(); }), 0.1f, false);
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { ResolveEliminations(); }), 0.1f, false);
 }
 
 void APABGameMode::RestartPlayer(AController* NewPlayer)
@@ -341,7 +348,9 @@ void APABGameMode::RequestStartMatch(APlayerController* Requestor)
 	{
 		GI->bMatchInProgress = true;
 		GI->RoundIndex = 0;
+		GI->BuildArenaOrder(GetCurrentMapPath());
 	}
+	GS->Champion = nullptr;
 	for (APlayerState* PS : GS->PlayerArray)
 	{
 		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
@@ -379,6 +388,7 @@ void APABGameMode::StartRoundHere()
 		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
 		{
 			P->Lives = GetLivesPerRound();
+			P->ResetRoundStats();
 		}
 	}
 	ResetBarrels();
@@ -391,6 +401,16 @@ void APABGameMode::BeginPlaying()
 	APABGameState* GS = GetPABGameState();
 	GS->PlayStartTime = Now();
 	SetPhase(EPABPhase::Playing, 0.f);
+	PendingEliminated.Reset();
+	// Everyone flying now takes part in the round; late joiners (no lives) sit it out.
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		if (APABPlayerState* P = Cast<APABPlayerState>(PS))
+		{
+			P->ResetRoundStats();
+			P->bInRound = P->Lives > 0;
+		}
+	}
 	// Anyone who died during the countdown comes back immediately.
 	for (TActorIterator<APABRider> It(GetWorld()); It; ++It)
 	{
@@ -425,6 +445,7 @@ void APABGameMode::KillRider(APABRider* Victim, APABPlayerState* Killer, EPABDea
 		if (Killer && Killer != PS)
 		{
 			Killer->Kills++;
+			Killer->RoundKills++;
 		}
 		if (PS)
 		{
@@ -434,6 +455,10 @@ void APABGameMode::KillRider(APABRider* Victim, APABPlayerState* Killer, EPABDea
 				PS->HazardDeaths++;
 			}
 			PS->Lives = FMath::Max(0, PS->Lives - 1);
+			if (PS->Lives <= 0 && PS->bInRound)
+			{
+				PendingEliminated.AddUnique(PS);
+			}
 		}
 	}
 
@@ -450,6 +475,48 @@ void APABGameMode::KillRider(APABRider* Victim, APABPlayerState* Killer, EPABDea
 		}), UPABTuning::Get()->RespawnDelay, false);
 	}
 
+	// Resolve on the next tick so riders caught in the same blast share their place.
+	QueueResolveEliminations();
+}
+
+void APABGameMode::QueueResolveEliminations()
+{
+	if (!bResolveQueued)
+	{
+		bResolveQueued = true;
+		GetWorldTimerManager().SetTimerForNextTick(this, &APABGameMode::ResolveEliminations);
+	}
+}
+
+void APABGameMode::ResolveEliminations()
+{
+	bResolveQueued = false;
+	APABGameState* GS = GetPABGameState();
+	if (!GS)
+	{
+		return;
+	}
+	if (GS->Phase == EPABPhase::Playing && PendingEliminated.Num() > 0)
+	{
+		int32 StillFlying = 0;
+		for (APlayerState* PS : GS->PlayerArray)
+		{
+			const APABPlayerState* P = Cast<APABPlayerState>(PS);
+			if (P && P->bInRound && P->Lives > 0)
+			{
+				StillFlying++;
+			}
+		}
+		// Out together = same place, the best one still available (e.g. last two out at once both finish 1st).
+		for (const TWeakObjectPtr<APABPlayerState>& Weak : PendingEliminated)
+		{
+			if (APABPlayerState* P = Weak.Get(); P && P->RoundPlace == 0)
+			{
+				P->RoundPlace = StillFlying + 1;
+			}
+		}
+	}
+	PendingEliminated.Reset();
 	CheckRoundEnd();
 }
 
@@ -483,12 +550,41 @@ void APABGameMode::EndRound(APABPlayerState* Winner)
 {
 	bRoundResolved = true;
 	APABGameState* GS = GetPABGameState();
-	GS->RoundWinner = Winner;
-	if (Winner)
+	const UPABTuning* T = UPABTuning::Get();
+	if (Winner && Winner->RoundPlace == 0)
 	{
-		Winner->RoundWins++;
+		Winner->RoundPlace = 1;
+		Winner->bInRound = true;
 	}
-	SetPhase(EPABPhase::RoundEnd, UPABTuning::Get()->RoundEndTime);
+	int32 NumFirst = 0;
+	APABPlayerState* First = nullptr;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		APABPlayerState* P = Cast<APABPlayerState>(PS);
+		if (!P || !P->bInRound || P->RoundPlace <= 0)
+		{
+			continue;
+		}
+		P->RoundPoints = T->GetPlacementPoints(P->RoundPlace);
+		P->TotalPoints += P->RoundPoints;
+		if (P->RoundPlace == 1)
+		{
+			P->RoundWins++;
+			First = P;
+			NumFirst++;
+		}
+	}
+	GS->RoundWinner = NumFirst == 1 ? First : nullptr;
+	SetPhase(EPABPhase::RoundEnd, T->RoundEndTime);
+}
+
+void APABGameMode::EndMatch()
+{
+	APABGameState* GS = GetPABGameState();
+	TArray<APABPlayerState*> Standings;
+	GS->GetStandings(Standings);
+	GS->Champion = Standings.Num() > 0 ? Standings[0] : nullptr;
+	SetPhase(EPABPhase::MatchEnd, UPABTuning::Get()->MatchEndTime);
 }
 
 void APABGameMode::TravelToNextArena()
@@ -498,18 +594,9 @@ void APABGameMode::TravelToNextArena()
 	{
 		GI->RoundIndex++;
 	}
-	FString Next;
-	if (GI && GI->bFromLobby)
-	{
-		Next = GI->GetArenaMapForRound(GI->RoundIndex);
-	}
-	else
-	{
-		const FString Current = GetWorld()->GetMapName();
-		Next = Current.Contains(TEXT("Greenhouse")) ? UPABGameInstance::SecondArenaMap : UPABGameInstance::FirstArenaMap;
-	}
-	// Keep the countdown phase alive while traveling so nothing happens in between.
-	SetPhase(EPABPhase::Countdown, 0.f);
+	const FString Next = GI ? GI->GetArenaMapForRound(GI->RoundIndex) : GetCurrentMapPath();
+	// Hold the round-end scoreboard (no scoring, calm music) while traveling.
+	SetPhase(EPABPhase::RoundEnd, 0.f);
 	GetWorld()->ServerTravel(Next + TEXT("?listen"), false);
 }
 
@@ -531,6 +618,7 @@ void APABGameMode::ReturnToLobby()
 		}
 	}
 	GS->RoundWinner = nullptr;
+	GS->Champion = nullptr;
 	GS->RoundNumber = 0;
 	SetPhase(EPABPhase::Lobby, 0.f);
 	ResetBarrels();

@@ -40,15 +40,23 @@ public:
 
 	// ---------- Rules ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") int32 LivesPerRound = 3;
-	UPROPERTY(Config, EditAnywhere, Category = "Rules") int32 RoundsToWin = 3;
+	/** Rounds in one tournament. */
+	UPROPERTY(Config, EditAnywhere, Category = "Rules") int32 TournamentRounds = 3;
+	/** Points per finish place (1st, 2nd, ...). Places past the end of the list score 0. */
+	UPROPERTY(Config, EditAnywhere, Category = "Rules") TArray<int32> PlacementPoints = { 8, 6, 5, 4, 3, 2, 1, 0 };
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float RespawnDelay = 2.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float SpawnInvulnerability = 1.5f;
 	/** Hidden time you may spend outside the arena before you are lost. */
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float OutOfBoundsGrace = 3.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float CountdownTime = 3.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Rules") float RoundEndTime = 4.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Rules") float MatchEndTime = 8.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Rules") float RoundEndTime = 8.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Rules") float MatchEndTime = 15.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float KillCreditTime = 4.f;
+
+	int32 GetPlacementPoints(int32 Place) const
+	{
+		return Place >= 1 && PlacementPoints.IsValidIndex(Place - 1) ? PlacementPoints[Place - 1] : 0;
+	}
 
 	// ---------- Magnet ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetRange = 1500.f;

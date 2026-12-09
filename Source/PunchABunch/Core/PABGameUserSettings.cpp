@@ -30,8 +30,4 @@ void UPABGameUserSettings::ApplyAudio(const UObject* WorldContext) const
 	{
 		Device->SetTransientPrimaryVolume(FMath::Clamp(MasterVolume, 0.f, 1.f));
 	}
-	if (UPABGameInstance* GI = World->GetGameInstance<UPABGameInstance>())
-	{
-		GI->RefreshMusicVolume();
-	}
 }

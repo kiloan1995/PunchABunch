@@ -1,11 +1,9 @@
 // Copyright Punch A Bunch.
 #include "Core/PABGameInstance.h"
 
-#include "Components/AudioComponent.h"
 #include "Core/PABGameUserSettings.h"
 #include "Core/PABTuning.h"
 #include "Engine/Engine.h"
-#include "FX/PABAudio.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "OnlineSessionSettings.h"
@@ -14,8 +12,6 @@
 
 const FString UPABGameInstance::MenuMap = TEXT("/Game/PAB/Maps/L_MainMenu");
 const FString UPABGameInstance::LobbyMap = TEXT("/Game/PAB/Maps/L_Lobby");
-const FString UPABGameInstance::FirstArenaMap = TEXT("/Game/PAB/Maps/L_Greenhouse");
-const FString UPABGameInstance::SecondArenaMap = TEXT("/Game/PAB/Maps/L_Clocktower");
 
 static const FName HostNameKey(TEXT("PABHOST"));
 
@@ -23,12 +19,12 @@ void UPABGameInstance::Init()
 {
 	Super::Init();
 	PlayerName = FString::Printf(TEXT("Wizard%03d"), FMath::RandRange(1, 999));
-	CurrentMusic = EPABMusic::None;
 	const UPABTuning* T = UPABTuning::Get();
-	MatchSettings.RoundsToWin = T->RoundsToWin;
+	MatchSettings.Rounds = T->TournamentRounds;
 	MatchSettings.LivesPerRound = T->LivesPerRound;
-	// Test helper: -PABRoundsToWin=1 for quick matches.
-	FParse::Value(FCommandLine::Get(), TEXT("PABRoundsToWin="), MatchSettings.RoundsToWin);
+	// Test helper: -PABRounds=1 for quick tournaments.
+	FParse::Value(FCommandLine::Get(), TEXT("PABRounds="), MatchSettings.Rounds);
+	MatchSettings.Rounds = FMath::Max(1, MatchSettings.Rounds);
 	if (GEngine)
 	{
 		GEngine->OnNetworkFailure().AddUObject(this, &UPABGameInstance::HandleNetworkFailure);
@@ -69,66 +65,70 @@ void UPABGameInstance::StartListenServer()
 	UGameplayStatics::OpenLevel(GetWorld(), FName(*LobbyMap), true, TEXT("listen"));
 }
 
-FString UPABGameInstance::GetArenaMap(EPABArenaTheme Arena)
+void UPABGameInstance::BuildArenaOrder(const FString& FirstMap)
 {
-	return Arena == EPABArenaTheme::Greenhouse ? FirstArenaMap : SecondArenaMap;
+	ArenaOrder.Reset();
+	const TArray<FPABArenaInfo>& Arenas = PAB::GetArenas();
+	const int32 Rounds = FMath::Max(1, MatchSettings.Rounds);
+	if (Arenas.Num() == 0)
+	{
+		return;
+	}
+	if (Arenas.IsValidIndex(MatchSettings.ArenaIndex))
+	{
+		ArenaOrder.Init(Arenas[MatchSettings.ArenaIndex].Map, Rounds);
+		return;
+	}
+
+	TArray<FString> Bag;
+	while (ArenaOrder.Num() < Rounds)
+	{
+		if (Bag.Num() == 0)
+		{
+			for (const FPABArenaInfo& Arena : Arenas)
+			{
+				Bag.Add(Arena.Map);
+			}
+			for (int32 i = Bag.Num() - 1; i > 0; --i)
+			{
+				Bag.Swap(i, FMath::RandRange(0, i));
+			}
+			// No back-to-back repeat across bag refills.
+			if (ArenaOrder.Num() > 0 && Bag.Num() > 1 && Bag[0] == ArenaOrder.Last())
+			{
+				Bag.Swap(0, Bag.Num() - 1);
+			}
+		}
+		ArenaOrder.Add(Bag[0]);
+		Bag.RemoveAt(0);
+	}
+
+	if (!FirstMap.IsEmpty() && ArenaOrder[0] != FirstMap)
+	{
+		const int32 Found = ArenaOrder.IndexOfByKey(FirstMap);
+		if (Found != INDEX_NONE)
+		{
+			ArenaOrder.Swap(0, Found);
+		}
+		else
+		{
+			ArenaOrder[0] = FirstMap;
+		}
+		if (ArenaOrder.Num() > 1 && ArenaOrder[1] == ArenaOrder[0])
+		{
+			ArenaOrder.Swap(1, ArenaOrder.Num() - 1);
+		}
+	}
 }
 
 FString UPABGameInstance::GetArenaMapForRound(int32 Round) const
 {
-	switch (MatchSettings.Rotation)
+	if (ArenaOrder.IsValidIndex(Round))
 	{
-	case EPABArenaRotation::GreenhouseOnly: return FirstArenaMap;
-	case EPABArenaRotation::ClocktowerOnly: return SecondArenaMap;
-	default:
-	{
-		const bool bFirst = (Round % 2 == 0);
-		const EPABArenaTheme Other = MatchSettings.FirstArena == EPABArenaTheme::Greenhouse ? EPABArenaTheme::Clocktower : EPABArenaTheme::Greenhouse;
-		return GetArenaMap(bFirst ? MatchSettings.FirstArena : Other);
+		return ArenaOrder[Round];
 	}
-	}
-}
-
-void UPABGameInstance::PlayMusic(EPABMusic Music)
-{
-	UWorld* World = GetWorld();
-	if (!World || World->GetNetMode() == NM_DedicatedServer)
-	{
-		return;
-	}
-	if (Music == CurrentMusic && MusicComponent && MusicComponent->IsPlaying())
-	{
-		RefreshMusicVolume();
-		return;
-	}
-	if (MusicComponent)
-	{
-		MusicComponent->FadeOut(1.f, 0.f);
-		MusicComponent = nullptr;
-	}
-	CurrentMusic = Music;
-	USoundBase* Sound = PABAudio::GetMusic(Music);
-	if (!Sound)
-	{
-		return;
-	}
-	const UPABGameUserSettings* Settings = UPABGameUserSettings::Get();
-	const float Volume = Settings ? Settings->MusicVolume : 0.6f;
-	MusicComponent = UGameplayStatics::CreateSound2D(World, Sound, FMath::Max(Volume, 0.001f), 1.f, 0.f, nullptr, true, false);
-	if (MusicComponent)
-	{
-		MusicComponent->bIsUISound = true; // keep playing while paused / during travel
-		MusicComponent->FadeIn(1.5f, FMath::Max(Volume, 0.001f));
-	}
-}
-
-void UPABGameInstance::RefreshMusicVolume()
-{
-	if (MusicComponent)
-	{
-		const UPABGameUserSettings* Settings = UPABGameUserSettings::Get();
-		MusicComponent->SetVolumeMultiplier(FMath::Max(Settings ? Settings->MusicVolume : 0.6f, 0.001f));
-	}
+	const TArray<FPABArenaInfo>& Arenas = PAB::GetArenas();
+	return Arenas.Num() > 0 ? Arenas[FMath::Abs(Round) % Arenas.Num()].Map : LobbyMap;
 }
 
 void UPABGameInstance::HostGame()

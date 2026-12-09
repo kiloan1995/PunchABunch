@@ -48,19 +48,71 @@ namespace PAB
 		}
 	}
 
-	FString GetArenaName(EPABArenaTheme Arena)
+	const TArray<FPABArenaInfo>& GetArenas()
 	{
-		return Arena == EPABArenaTheme::Greenhouse ? TEXT("Sunflower Greenhouse") : TEXT("Moonlit Clocktower");
+		static const TArray<FPABArenaInfo> Arenas = {
+			{ TEXT("/Game/PAB/Maps/L_Greenhouse"), TEXT("Sunflower Greenhouse") },
+			{ TEXT("/Game/PAB/Maps/L_Clocktower"), TEXT("Moonlit Clocktower") },
+			{ TEXT("/Game/PAB/Maps/L_CastleCourtyard"), TEXT("Castle Courtyard") },
+		};
+		return Arenas;
 	}
 
-	FString GetRotationName(EPABArenaRotation Rotation)
+	FString GetArenaNameForMap(const FString& Map)
 	{
-		switch (Rotation)
+		for (const FPABArenaInfo& Arena : GetArenas())
 		{
-		case EPABArenaRotation::Alternate:      return TEXT("Alternate arenas");
-		case EPABArenaRotation::GreenhouseOnly: return TEXT("Greenhouse only");
-		case EPABArenaRotation::ClocktowerOnly: return TEXT("Clocktower only");
-		default:                                return TEXT("?");
+			if (Arena.Map.Equals(Map, ESearchCase::IgnoreCase))
+			{
+				return Arena.Name;
+			}
 		}
+		return FString();
+	}
+
+	const TArray<float>& GetSpeedOptions()
+	{
+		static const TArray<float> Options = { 0.5f, 0.75f, 1.f, 1.25f, 1.5f, 2.f };
+		return Options;
+	}
+
+	int32 GetSpeedOptionIndex(float Multiplier)
+	{
+		const TArray<float>& Options = GetSpeedOptions();
+		int32 Best = 0;
+		for (int32 i = 1; i < Options.Num(); ++i)
+		{
+			if (FMath::Abs(Options[i] - Multiplier) < FMath::Abs(Options[Best] - Multiplier))
+			{
+				Best = i;
+			}
+		}
+		return Best;
+	}
+
+	FString GetSpeedName(float Multiplier)
+	{
+		return FString::Printf(TEXT("%sx"), *FString::SanitizeFloat(Multiplier, 0));
+	}
+
+	FString GetPlaceName(int32 Place)
+	{
+		if (Place <= 0)
+		{
+			return TEXT("-");
+		}
+		const int32 Mod100 = Place % 100;
+		const TCHAR* Suffix = TEXT("th");
+		if (Mod100 < 11 || Mod100 > 13)
+		{
+			switch (Place % 10)
+			{
+			case 1: Suffix = TEXT("st"); break;
+			case 2: Suffix = TEXT("nd"); break;
+			case 3: Suffix = TEXT("rd"); break;
+			default: break;
+			}
+		}
+		return FString::Printf(TEXT("%d%s"), Place, Suffix);
 	}
 }

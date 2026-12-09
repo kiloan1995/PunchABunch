@@ -22,9 +22,14 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 | **Unicorn Lance** | Thrust (a short forward lunge) | Hold to lower the lance: +35% speed, −50% steering. **The tip is lethal.** Two tips meeting clash and bounce both riders. |
 
 ## Rules
-- **3 lives** per round. Respawn after 2 s with 1.5 s of blinking invulnerability.
-- **Last wizard standing** wins the round. The first to **3 round wins** is the Grand Broom Champion.
-- Rounds rotate gadgets (Magnet → Glove → Lance) and alternate arenas (Greenhouse ↔ Clocktower).
+- **Mode: Last Man Standing tournament** of **3 rounds**. The most tournament points after the last round makes you the Grand Broom Champion.
+- **Lives** per round (lobby, default 3). Respawn after 2 s with 1.5 s of blinking invulnerability.
+- **Finish place:** the order in which wizards lose their last life. The last one flying finishes 1st. Wizards who lose their last life at the same moment (one barrel blast) share the better place.
+- **Points per place:** 1st 8, 2nd 6, 3rd 5, 4th 4, 5th 3, 6th 2, 7th 1, 8th 0 (`PlacementPoints` in the tuning). The bigger gap at the top rewards winning; every place you climb still pays.
+- **Tie-break** in the standings: more 1st places, then more knockouts.
+- **Scoreboard** after every round: place, knockouts and points of that round plus the tournament total. After the last round the final standings and awards are shown, then everyone returns to the lobby.
+- **Broom speed** (lobby, 0.5x to 2x, default 1x) scales top speed, acceleration and braking.
+- **Arenas:** a random order (each arena once before any repeats, never the same twice in a row), or one chosen arena on repeat. Rounds rotate gadgets (Magnet → Glove → Lance).
 - **Off the arena:** a hidden ~3 s timer starts. There's no number on screen, but the broom sputters, sinks and fades, and the screen edges darken. Fly back over the tiles to reset it.
 - Kill credit goes to whoever bonked you in the last 4 s. End-of-match awards are Busiest Glove, Menace of the Skies and Clumsiest Broom.
 
@@ -104,16 +109,22 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - **Lobby** (`L_Lobby`):
   - Shows the wizard list with HOST / READY tags and the host's LAN IP.
   - Everyone picks a house color.
-  - The host sets the match rules: rounds to win, lives per round, first arena, and arena rotation (alternate / greenhouse only / clocktower only).
+  - The host sets the rules: lives per round, broom speed, and the arena (random order, or one arena on repeat). The arena list is `PAB::GetArenas()` in `Core/PABTypes.cpp`.
   - Guests press *I'm ready!*. The host's *Start* button unlocks once every guest is ready.
 - **Match:** the arenas use the lobby's rules. When the match ends, everyone returns to the lobby.
 - **In game:** Esc opens the pause menu (Resume / Options / Leave).
 - **Shortcut for testing:** opening an arena map directly (for example PIE in `L_Greenhouse`) still gives the in-arena warm-up lobby, where you press Enter to start.
 
 ## Audio
-- `Scripts/Content/make_audio.py` synthesizes the placeholder sound effects and two music loops (`MUS_Menu`, `MUS_Battle`) and imports them into `/Game/PAB/Audio`.
+- `Scripts/Content/make_audio.py` synthesizes the placeholder sound effects and three music loops (`MUS_Menu`, `MUS_Battle`, `MUS_Quick`) and imports them into `/Game/PAB/Audio`. Set `PAB_AUDIO_ONLY=MUS_Quick` (comma-separated names) to import only some of them.
+- **Dynamic music** (`FX/PABMusic`): three loops, set in *Project Settings → Game → Punch A Bunch Music* with a volume and a fade-in time each (default 5 s).
+  - **Calm:** main menu, lobby, round-end and final scoreboards. **Medium:** warm-up, countdown and play. **Quick:** while an action moment is running.
+  - The music runs in a game-instance subsystem, so it plays on without a break through every level change. Every change is an equal-power crossfade over the target loop's fade time.
+  - **Sync mode** *Restart* (default): a loop starts from its top when it fades in; fine for loops with different tempos. *Layered*: all loops start together and run all the time, only their volumes change; use it for three versions of one piece with the same BPM and length, and every crossfade stays on the beat.
+  - **Action moments** in code: `UPABMusicSubsystem::Get(this)->StartAction(Name)` / `StopAction(Name)`, or `TriggerAction(Seconds)`. The quick loop holds for `ActionHoldTime` (3 s) after the last action ends.
+  - Console: `pab.Music.Action [seconds]`, `pab.Music.Mood calm|medium`, `pab.Music.Debug` (on-screen readout of the loop volumes).
 - To replace a sound, import a file with the same name (for example `S_Boost`, `S_Hit`, `MUS_Battle`). A missing sound is simply silent.
-- The Effects volume scales every sound effect. Music plays through one persistent component that follows the Music volume. The Master volume drives the audio device.
+- The Effects volume scales every sound effect. The Music volume scales the music loops. The Master volume drives the audio device.
 
 ## Running
 1. **Build the editor target:** `Build.bat PunchABunchEditor Win64 Development -Project=<path>/PunchABunch.uproject`, or in VS Code: Ctrl+Shift+B → *PunchABunchEditor Win64 Development Build*.
@@ -129,13 +140,13 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 |---|---|
 | `-PABAutoStart` | The host starts as soon as 2+ wizards are in and everyone is ready (once per session). |
 | `-PABAutoReady` | The guest marks itself ready automatically. |
-| `-PABRoundsToWin=N` | Sets the default rounds to win, for quick test matches. |
+| `-PABRounds=N` | Sets the number of tournament rounds, for quick test matches. |
 | `-PABMenuPage=1` / `2` | Opens the main menu on Play / Options. |
 | `-PABOptionsTab=1` | Opens the Options screen on the Audio tab. |
 | `-PABIgniteBarrels` | Lights every barrel 4 s after an arena loads, with an 8 s fuse. |
 
 Quick two-window test on one PC:
 ```
-UnrealEditor.exe PunchABunch.uproject /Game/PAB/Maps/L_Lobby?listen -game -windowed -PABAutoStart -PABRoundsToWin=1
+UnrealEditor.exe PunchABunch.uproject /Game/PAB/Maps/L_Lobby?listen -game -windowed -PABAutoStart -PABRounds=1
 UnrealEditor.exe PunchABunch.uproject 127.0.0.1 -game -windowed -PABAutoReady
 ```

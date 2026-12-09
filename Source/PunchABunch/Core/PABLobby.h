@@ -14,10 +14,9 @@ class APABPlayerState;
 UENUM()
 enum class EPABLobbySetting : uint8
 {
-	RoundsToWin,
 	Lives,
-	FirstArena,
-	Rotation
+	Speed,
+	Arena
 };
 
 /** Lobby screen: no pawns, players pick colors, toggle ready, host tunes the rules and starts. */

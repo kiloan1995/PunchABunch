@@ -1,6 +1,7 @@
 // Copyright Punch A Bunch.
 #include "Player/PABBroomMovementComponent.h"
 
+#include "Core/PABGameState.h"
 #include "Core/PABTuning.h"
 #include "GameFramework/Character.h"
 #include "Player/PABRider.h"
@@ -68,6 +69,13 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	APABRider* Rider = Cast<APABRider>(CharacterOwner);
 	const bool bFrozen = Rider && Rider->IsMovementFrozen();
 
+	// Host's lobby setting scales cruise speed, acceleration and braking alike.
+	const APABGameState* GS = GetWorld() ? GetWorld()->GetGameState<APABGameState>() : nullptr;
+	const float MatchSpeed = GS ? FMath::Max(0.1f, GS->SpeedMultiplier) : 1.f;
+	const float BaseMaxSpeed = T->MaxSpeed * MatchSpeed;
+	const float Accel = T->Acceleration * MatchSpeed;
+	const float Decel = T->Deceleration * MatchSpeed;
+
 	float SpeedMul = 1.f;
 	float TurnMul = 1.f;
 	if (bWantsModifier && Rider)
@@ -88,7 +96,7 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 
 	// --- Steering toward the controller yaw (cursor) ---
 	const float Speed2D = Velocity.Size2D();
-	const float SpeedAlpha = FMath::Clamp(Speed2D / FMath::Max(1.f, T->MaxSpeed), 0.f, 1.f);
+	const float SpeedAlpha = FMath::Clamp(Speed2D / FMath::Max(1.f, BaseMaxSpeed), 0.f, 1.f);
 	const float TurnRate = FMath::Lerp(T->TurnRateSlow, T->TurnRateFast, SpeedAlpha) * TurnMul;
 	float TargetYaw = Rot.Yaw;
 	if (CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy && CharacterOwner->Controller)
@@ -106,7 +114,7 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	float Forward = FVector::DotProduct(Vel2D, Fwd);
 	float Lateral = FVector::DotProduct(Vel2D, Right);
 
-	const float MaxS = T->MaxSpeed * SpeedMul;
+	const float MaxS = BaseMaxSpeed * SpeedMul;
 	if (bFrozen)
 	{
 		Forward = 0.f;
@@ -121,7 +129,7 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 			Forward = FMath::FInterpTo(Forward, 0.f, DeltaTime, T->SpeedRecovery);
 			if (bWantsAccel)
 			{
-				Forward += T->Acceleration * DeltaTime;
+				Forward += Accel * DeltaTime;
 			}
 		}
 		else if (Forward > MaxS)
@@ -130,16 +138,16 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 			Forward = FMath::FInterpTo(Forward, MaxS, DeltaTime, 2.5f);
 			if (!bWantsAccel)
 			{
-				Forward = FMath::Max(0.f, Forward - T->Deceleration * DeltaTime);
+				Forward = FMath::Max(0.f, Forward - Decel * DeltaTime);
 			}
 		}
 		else if (bWantsAccel)
 		{
-			Forward = FMath::Min(MaxS, Forward + T->Acceleration * DeltaTime);
+			Forward = FMath::Min(MaxS, Forward + Accel * DeltaTime);
 		}
 		else
 		{
-			Forward = FMath::Max(0.f, Forward - T->Deceleration * DeltaTime);
+			Forward = FMath::Max(0.f, Forward - Decel * DeltaTime);
 		}
 		Lateral = FMath::FInterpTo(Lateral, 0.f, DeltaTime, T->Grip);
 	}

@@ -94,10 +94,7 @@ void APABPlayerController::BeginPlay()
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
 	EnsureHUD();
-	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
-	{
-		GI->PlayMusic(EPABMusic::Battle);
-	}
+	// Music follows the game phase (APABGameState::OnRep_Phase).
 }
 
 void APABPlayerController::EnsureHUD()

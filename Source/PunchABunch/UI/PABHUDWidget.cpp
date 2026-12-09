@@ -100,7 +100,7 @@ void UPABHUDWidget::Build()
 			HS->SetPadding(FMargin(2.f, 4.f));
 		}
 		V->AddChildToVerticalBox(Hats)->SetHorizontalAlignment(HAlign_Center);
-		Card.Wins = PABUI::Text(T, TEXT(""), 13, PABUI::Gold, true);
+		Card.Wins = PABUI::Text(T, TEXT(""), 14, PABUI::Gold, true);
 		V->AddChildToVerticalBox(Card.Wins)->SetHorizontalAlignment(HAlign_Center);
 		Card.Root->SetContent(V);
 		CardRow->AddChildToHorizontalBox(Sized(T, Card.Root, 132.f))->SetPadding(FMargin(5.f, 0.f));
@@ -129,22 +129,25 @@ void UPABHUDWidget::Build()
 	UVerticalBox* SV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	ScoreTitle = PABUI::Text(T, TEXT("Scores"), 30, PABUI::Gold);
 	SV->AddChildToVerticalBox(ScoreTitle)->SetHorizontalAlignment(HAlign_Center);
-	const float ColWidths[5] = { 220.f, 90.f, 90.f, 90.f, 90.f };
+	const float ColWidths[NumScoreCols] = { 50.f, 230.f, 100.f, 120.f, 100.f, 100.f };
 	for (int32 r = 0; r < MaxCards + 1; ++r)
 	{
 		FScoreRow& Row = ScoreRows[r];
-		Row.Root = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		for (int32 c = 0; c < 5; ++c)
+		Row.Root = T->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Row.Root->SetBrush(PABUI::RoundedBrush(FLinearColor::Transparent, 10.f));
+		Row.Root->SetPadding(FMargin(8.f, 3.f));
+		UHorizontalBox* H = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		for (int32 c = 0; c < NumScoreCols; ++c)
 		{
 			Row.Cols[c] = PABUI::Text(T, TEXT(""), r == 0 ? 14 : 18, PABUI::Ink);
-			Row.Root->AddChildToHorizontalBox(Sized(T, Row.Cols[c], ColWidths[c]));
+			if (c != 1)
+			{
+				Row.Cols[c]->SetJustification(ETextJustify::Center);
+			}
+			H->AddChildToHorizontalBox(Sized(T, Row.Cols[c], ColWidths[c]));
 		}
-		SV->AddChildToVerticalBox(Row.Root)->SetPadding(FMargin(0, 3));
-	}
-	const TCHAR* Headers[5] = { TEXT("WIZARD"), TEXT("ROUNDS"), TEXT("KNOCKOUTS"), TEXT("BONKS"), TEXT("FALLS") };
-	for (int32 c = 0; c < 5; ++c)
-	{
-		ScoreRows[0].Cols[c]->SetText(FText::FromString(Headers[c]));
+		Row.Root->SetContent(H);
+		SV->AddChildToVerticalBox(Row.Root)->SetPadding(FMargin(0, 1));
 	}
 	AwardsText = PABUI::Text(T, TEXT(""), 16, PABUI::Ink);
 	SV->AddChildToVerticalBox(AwardsText)->SetPadding(FMargin(0, 12, 0, 0));
@@ -206,7 +209,7 @@ void UPABHUDWidget::UpdateCards(const TArray<APABPlayerState*>& Players)
 		Card.Root->SetVisibility(ESlateVisibility::HitTestInvisible);
 		Card.Root->SetBrush(PABUI::RoundedBrush(FLinearColor(House.R * 0.8f, House.G * 0.8f, House.B * 0.8f, PS->Lives > 0 ? 0.92f : 0.45f), 14.f, PABUI::Ink, 3.f));
 		Card.Name->SetText(FText::FromString(PS->GetPlayerName()));
-		Card.Wins->SetText(FText::FromString(PS->RoundWins > 0 ? FString::Printf(TEXT("Rounds won: %d"), PS->RoundWins) : FString()));
+		Card.Wins->SetText(FText::FromString(GSForLives && GSForLives->RoundNumber > 0 ? FString::Printf(TEXT("%d pts"), PS->TotalPoints) : FString()));
 		for (int32 h = 0; h < MaxHats; ++h)
 		{
 			UBorder* Hat = Card.Hats[h];
@@ -222,43 +225,76 @@ void UPABHUDWidget::UpdateCards(const TArray<APABPlayerState*>& Players)
 	}
 }
 
-void UPABHUDWidget::UpdateScoreboard(const TArray<APABPlayerState*>& Players, bool bVisible, bool bMatchEnd)
+void UPABHUDWidget::UpdateScoreboard(bool bVisible)
 {
 	ScorePanel->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-	if (!bVisible)
+	const APABGameState* GS = GetWorld() ? GetWorld()->GetGameState<APABGameState>() : nullptr;
+	if (!bVisible || !GS)
 	{
 		return;
 	}
-	TArray<APABPlayerState*> Sorted = Players;
-	Sorted.Sort([](const APABPlayerState& A, const APABPlayerState& B)
+	const APABPlayerState* MyPS = GetOwningPlayerState<APABPlayerState>();
+	const bool bMatchEnd = GS->Phase == EPABPhase::MatchEnd;
+	const bool bRoundOver = GS->Phase == EPABPhase::RoundEnd;
+
+	// Round layout: this round's place, knockouts and points next to the tournament total.
+	// Final layout: the whole tournament.
+	static const TCHAR* RoundHeaders[NumScoreCols] = { TEXT("#"), TEXT("WIZARD"), TEXT("PLACE"), TEXT("KNOCKOUTS"), TEXT("ROUND"), TEXT("TOTAL") };
+	static const TCHAR* FinalHeaders[NumScoreCols] = { TEXT("#"), TEXT("WIZARD"), TEXT("1ST PLACES"), TEXT("KNOCKOUTS"), TEXT("BONKS"), TEXT("POINTS") };
+	for (int32 c = 0; c < NumScoreCols; ++c)
 	{
-		return A.RoundWins != B.RoundWins ? A.RoundWins > B.RoundWins : A.Kills > B.Kills;
-	});
+		ScoreRows[0].Cols[c]->SetText(FText::FromString(bMatchEnd ? FinalHeaders[c] : RoundHeaders[c]));
+	}
+
+	TArray<APABPlayerState*> Standings;
+	GS->GetStandings(Standings);
+	int32 Position = 0;
 	for (int32 r = 1; r < MaxCards + 1; ++r)
 	{
 		FScoreRow& Row = ScoreRows[r];
-		if (!Sorted.IsValidIndex(r - 1))
+		if (!Standings.IsValidIndex(r - 1))
 		{
 			Row.Root->SetVisibility(ESlateVisibility::Collapsed);
 			continue;
 		}
-		const APABPlayerState* PS = Sorted[r - 1];
+		const APABPlayerState* PS = Standings[r - 1];
+		const APABPlayerState* Prev = r > 1 ? Standings[r - 2] : nullptr;
+		const bool bTied = Prev && Prev->TotalPoints == PS->TotalPoints && Prev->RoundWins == PS->RoundWins && Prev->Kills == PS->Kills;
+		Position = bTied ? Position : r;
+
 		Row.Root->SetVisibility(ESlateVisibility::HitTestInvisible);
-		Row.Cols[0]->SetText(FText::FromString(PS->GetPlayerName()));
-		Row.Cols[0]->SetColorAndOpacity(FSlateColor(PAB::GetHouseColor(PS->ColorIndex)));
-		Row.Cols[1]->SetText(FText::AsNumber(PS->RoundWins));
-		Row.Cols[2]->SetText(FText::AsNumber(PS->Kills));
-		Row.Cols[3]->SetText(FText::AsNumber(PS->Bonks));
-		Row.Cols[4]->SetText(FText::AsNumber(PS->HazardDeaths));
+		Row.Root->SetBrushColor(PS == MyPS ? FLinearColor(1.f, 0.85f, 0.3f, 0.22f) : FLinearColor::Transparent);
+		Row.Cols[0]->SetText(FText::FromString(FString::Printf(TEXT("%d."), Position)));
+		Row.Cols[0]->SetColorAndOpacity(FSlateColor(Position == 1 && GS->RoundNumber > 0 ? PABUI::Gold : PABUI::Ink));
+		Row.Cols[1]->SetText(FText::FromString(PS->GetPlayerName()));
+		Row.Cols[1]->SetColorAndOpacity(FSlateColor(PAB::GetHouseColor(PS->ColorIndex)));
+		if (bMatchEnd)
+		{
+			Row.Cols[2]->SetText(FText::AsNumber(PS->RoundWins));
+			Row.Cols[3]->SetText(FText::AsNumber(PS->Kills));
+			Row.Cols[4]->SetText(FText::AsNumber(PS->Bonks));
+		}
+		else
+		{
+			FString Place = PAB::GetPlaceName(PS->RoundPlace);
+			if (PS->RoundPlace == 0 && PS->bInRound && PS->Lives > 0 && GS->Phase == EPABPhase::Playing)
+			{
+				Place = TEXT("flying");
+			}
+			Row.Cols[2]->SetText(FText::FromString(Place));
+			Row.Cols[3]->SetText(FText::AsNumber(PS->RoundKills));
+			Row.Cols[4]->SetText(FText::FromString(bRoundOver && PS->bInRound ? FString::Printf(TEXT("+%d"), PS->RoundPoints) : TEXT("-")));
+		}
+		Row.Cols[5]->SetText(FText::AsNumber(PS->TotalPoints));
 	}
 
 	FString Awards;
-	if (bMatchEnd && Players.Num() > 0)
+	if (bMatchEnd && Standings.Num() > 0)
 	{
-		auto Best = [&Players](TFunctionRef<int32(const APABPlayerState*)> Stat) -> const APABPlayerState*
+		auto Best = [&Standings](TFunctionRef<int32(const APABPlayerState*)> Stat) -> const APABPlayerState*
 		{
 			const APABPlayerState* B = nullptr;
-			for (const APABPlayerState* P : Players)
+			for (const APABPlayerState* P : Standings)
 			{
 				if (!B || Stat(P) > Stat(B)) { B = P; }
 			}
@@ -278,7 +314,17 @@ void UPABHUDWidget::UpdateScoreboard(const TArray<APABPlayerState*>& Players, bo
 		}
 	}
 	AwardsText->SetText(FText::FromString(Awards));
-	ScoreTitle->SetText(FText::FromString(bMatchEnd ? TEXT("Final Scores") : TEXT("Scores")));
+
+	FString Title = TEXT("Scores");
+	if (bMatchEnd)
+	{
+		Title = TEXT("Final Standings");
+	}
+	else if (GS->RoundNumber > 0)
+	{
+		Title = FString::Printf(TEXT("Round %d of %d%s"), GS->RoundNumber, GS->TotalRounds, bRoundOver ? TEXT(" - Results") : TEXT(""));
+	}
+	ScoreTitle->SetText(FText::FromString(Title));
 }
 
 void UPABHUDWidget::UpdateHUD(float DeltaTime)
@@ -328,7 +374,8 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	case EPABPhase::Countdown:
 	{
 		const float Left = GS->GetPhaseTimeLeft();
-		const FString Big = Left > UPABTuning::Get()->CountdownTime ? FString::Printf(TEXT("Round %d"), GS->RoundNumber)
+		const FString RoundTitle = GS->IsLastRound() && GS->TotalRounds > 1 ? FString(TEXT("Final Round!")) : FString::Printf(TEXT("Round %d"), GS->RoundNumber);
+		const FString Big = Left > UPABTuning::Get()->CountdownTime ? RoundTitle
 			: FString::Printf(TEXT("%d"), FMath::Max(1, FMath::CeilToInt(Left)));
 		const int32 Beat = Left > UPABTuning::Get()->CountdownTime ? 0 : FMath::Max(1, FMath::CeilToInt(Left));
 		if (Beat != LastCountdownBeat && Beat > 0)
@@ -336,7 +383,7 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 			PABAudio::Play(this, EPABSfx::Countdown, 1.f, 0.f);
 		}
 		LastCountdownBeat = Beat;
-		SetBanner(Big, FString::Printf(TEXT("Round %d  -  %s  -  %s"), GS->RoundNumber, *GadgetStr, *GS->ArenaName), PABUI::Gold);
+		SetBanner(Big, FString::Printf(TEXT("Round %d of %d  -  %s  -  %s"), GS->RoundNumber, GS->TotalRounds, *GadgetStr, *GS->ArenaName), PABUI::Gold);
 		break;
 	}
 	case EPABPhase::Playing:
@@ -347,7 +394,9 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 		}
 		else if (MyPS && MyPS->Lives <= 0)
 		{
-			SetBanner(TEXT(""), TEXT("Out of hats! Watching the others..."), FLinearColor::White);
+			SetBanner(TEXT(""), MyPS->RoundPlace > 0
+				? FString::Printf(TEXT("Out of hats! You finished %s. Watching the others..."), *PAB::GetPlaceName(MyPS->RoundPlace))
+				: FString(TEXT("Out of hats! Watching the others...")), FLinearColor::White);
 		}
 		else if (Rider && Rider->IsDead())
 		{
@@ -362,15 +411,23 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	case EPABPhase::RoundEnd:
 	{
 		const APABPlayerState* W = GS->RoundWinner;
-		SetBanner(W ? FString::Printf(TEXT("%s wins the round!"), *W->GetPlayerName()) : TEXT("Nobody stayed on their broom!"),
-			TEXT("Next arena coming up..."), W ? PAB::GetHouseColor(W->ColorIndex) : FLinearColor::White);
+		bool bSharedWin = false;
+		for (const APABPlayerState* P : Players)
+		{
+			bSharedWin |= !W && P->bInRound && P->RoundPlace == 1;
+		}
+		const FString Big = W ? FString::Printf(TEXT("%s wins the round!"), *W->GetPlayerName())
+			: (bSharedWin ? FString(TEXT("A shared victory!")) : FString(TEXT("Nobody stayed on their broom!")));
+		SetBanner(Big, GS->IsLastRound() ? TEXT("Final standings coming up...") : TEXT("Next arena coming up..."),
+			W ? PAB::GetHouseColor(W->ColorIndex) : FLinearColor::White);
 		break;
 	}
 	case EPABPhase::MatchEnd:
 	{
-		const APABPlayerState* W = GS->RoundWinner;
-		SetBanner(W ? FString::Printf(TEXT("%s is the Grand Broom Champion!"), *W->GetPlayerName()) : TEXT("Match over!"),
-			TEXT("Back to the lobby soon..."), W ? PAB::GetHouseColor(W->ColorIndex) : PABUI::Gold);
+		const APABPlayerState* C = GS->Champion;
+		SetBanner(C ? FString::Printf(TEXT("%s is the Grand Broom Champion!"), *C->GetPlayerName()) : TEXT("Tournament over!"),
+			C ? FString::Printf(TEXT("%d points  -  back to the lobby soon..."), C->TotalPoints) : TEXT("Back to the lobby soon..."),
+			C ? PAB::GetHouseColor(C->ColorIndex) : PABUI::Gold);
 		break;
 	}
 	}
@@ -391,7 +448,7 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	}
 
 	const bool bShowScores = PC->IsScoreboardHeld() || GS->Phase == EPABPhase::RoundEnd || GS->Phase == EPABPhase::MatchEnd;
-	UpdateScoreboard(Players, bShowScores, GS->Phase == EPABPhase::MatchEnd);
+	UpdateScoreboard(bShowScores);
 	if (!PC->IsMenuOpen())
 	{
 		bOptionsOpen = false;

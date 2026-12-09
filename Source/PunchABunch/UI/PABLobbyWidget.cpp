@@ -12,6 +12,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Core/PABLobby.h"
 #include "Core/PABPlayerState.h"
+#include "Core/PABTuning.h"
 #include "FX/PABAudio.h"
 
 namespace
@@ -24,6 +25,7 @@ namespace
 		TEXT("Tip: the orb above a portal shows the color of where it sends you."),
 		TEXT("Tip: holes in the Clocktower roof count as off the arena - mind your step!"),
 		TEXT("Tip: a burning barrel blows up after a few seconds - punch it toward your rivals!"),
+		TEXT("Tip: every place counts - outlasting just one more wizard still earns points."),
 	};
 
 	UCanvasPanelSlot* PlaceInLobby(UCanvasPanel* Canvas, UWidget* W, FAnchors Anchors, FVector2D Alignment, FVector2D Pos)
@@ -110,7 +112,7 @@ void UPABLobbyWidget::Build()
 	UBorder* RulesPanel = PABUI::Panel(T, PABUI::Parchment, 24.f, 20.f);
 	UVerticalBox* RV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	RulesPanel->SetContent(RV);
-	RV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Match rules"), 26, PABUI::Gold))->SetPadding(FMargin(0, 0, 0, 6));
+	RV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Last Man Standing"), 26, PABUI::Gold))->SetPadding(FMargin(0, 0, 0, 6));
 
 	auto AddRule = [this, T, RV](const FString& Label, TSharedPtr<FPABSelector>& Out, const TArray<FString>& Options, EPABLobbySetting Setting)
 	{
@@ -124,13 +126,28 @@ void UPABLobbyWidget::Build()
 		H->AddChildToHorizontalBox(Out->Root)->SetVerticalAlignment(VAlign_Center);
 		RV->AddChildToVerticalBox(H)->SetPadding(FMargin(0, 4));
 	};
-	AddRule(TEXT("Rounds to win"), RoundsSel, NumberOptions(1, 9), EPABLobbySetting::RoundsToWin);
+	TArray<FString> SpeedOptions;
+	for (const float Speed : PAB::GetSpeedOptions())
+	{
+		SpeedOptions.Add(PAB::GetSpeedName(Speed));
+	}
+	TArray<FString> ArenaOptions = { TEXT("Random order") };
+	for (const FPABArenaInfo& Arena : PAB::GetArenas())
+	{
+		ArenaOptions.Add(Arena.Name);
+	}
 	AddRule(TEXT("Lives per round"), LivesSel, NumberOptions(1, 5), EPABLobbySetting::Lives);
-	AddRule(TEXT("First arena"), ArenaSel, { PAB::GetArenaName(EPABArenaTheme::Greenhouse), PAB::GetArenaName(EPABArenaTheme::Clocktower) }, EPABLobbySetting::FirstArena);
-	AddRule(TEXT("Arenas"), RotationSel, { PAB::GetRotationName(EPABArenaRotation::Alternate), PAB::GetRotationName(EPABArenaRotation::GreenhouseOnly), PAB::GetRotationName(EPABArenaRotation::ClocktowerOnly) }, EPABLobbySetting::Rotation);
+	AddRule(TEXT("Broom speed"), SpeedSel, SpeedOptions, EPABLobbySetting::Speed);
+	AddRule(TEXT("Arena"), ArenaSel, ArenaOptions, EPABLobbySetting::Arena);
 	RulesHint = PABUI::Text(T, TEXT(""), 14, PABUI::InkSoft);
 	RV->AddChildToVerticalBox(RulesHint)->SetPadding(FMargin(0, 4, 0, 0));
-	RV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Gadgets rotate each round: Lodestone Charm, Bonk Glove, Unicorn Lance."), 14, PABUI::InkSoft))->SetPadding(FMargin(0, 2, 0, 14));
+	FString PointsList;
+	for (const int32 Points : UPABTuning::Get()->PlacementPoints)
+	{
+		PointsList += PointsList.IsEmpty() ? FString::FromInt(Points) : FString::Printf(TEXT("-%d"), Points);
+	}
+	RV->AddChildToVerticalBox(PABUI::Text(T, FString::Printf(TEXT("Tournament of %d rounds. Points per place: %s.\nGadgets rotate: Lodestone Charm, Bonk Glove, Unicorn Lance."),
+		FMath::Max(1, UPABTuning::Get()->TournamentRounds), *PointsList), 14, PABUI::InkSoft))->SetPadding(FMargin(0, 2, 0, 14));
 
 	RV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Your wizard"), 26, PABUI::Gold))->SetPadding(FMargin(0, 0, 0, 6));
 	UHorizontalBox* ColorRow = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -172,7 +189,7 @@ void UPABLobbyWidget::Build()
 			PABAudio::Play(this, EPABSfx::Ready);
 		}
 	});
-	StartButton = UPABButton::Make(T, TEXT("Start the match!"), 24, PABUI::ButtonGreen, [this]()
+	StartButton = UPABButton::Make(T, TEXT("Start the tournament!"), 24, PABUI::ButtonGreen, [this]()
 	{
 		if (APABLobbyPlayerController* PC = GetPC()) { PC->ServerStartMatch(); }
 	});
@@ -242,11 +259,10 @@ void UPABLobbyWidget::UpdateLobby()
 
 	// Rules (server-driven)
 	const FPABMatchSettings& S = GS->Settings;
-	RoundsSel->SetIndex(FMath::Clamp(S.RoundsToWin - 1, 0, 8), false);
 	LivesSel->SetIndex(FMath::Clamp(S.LivesPerRound - 1, 0, 4), false);
-	ArenaSel->SetIndex(S.FirstArena == EPABArenaTheme::Greenhouse ? 0 : 1, false);
-	RotationSel->SetIndex(static_cast<int32>(S.Rotation), false);
-	for (const TSharedPtr<FPABSelector>& Sel : { RoundsSel, LivesSel, ArenaSel, RotationSel })
+	SpeedSel->SetIndex(PAB::GetSpeedOptionIndex(S.SpeedMultiplier), false);
+	ArenaSel->SetIndex(PAB::GetArenas().IsValidIndex(S.ArenaIndex) ? S.ArenaIndex + 1 : 0, false);
+	for (const TSharedPtr<FPABSelector>& Sel : { LivesSel, SpeedSel, ArenaSel })
 	{
 		Sel->SetEnabled(bHost && !GS->bStarting);
 	}
@@ -270,7 +286,7 @@ void UPABLobbyWidget::UpdateLobby()
 	{
 		const bool bCanStart = Waiting == 0 && !GS->bStarting;
 		StartButton->SetIsEnabled(bCanStart);
-		StartButton->SetCaption(GS->bStarting ? TEXT("Flying off...") : (Waiting > 0 ? FString::Printf(TEXT("Waiting for %d wizard%s"), Waiting, Waiting == 1 ? TEXT("") : TEXT("s")) : TEXT("Start the match!")));
+		StartButton->SetCaption(GS->bStarting ? TEXT("Flying off...") : (Waiting > 0 ? FString::Printf(TEXT("Waiting for %d wizard%s"), Waiting, Waiting == 1 ? TEXT("") : TEXT("s")) : TEXT("Start the tournament!")));
 	}
 
 	// Rotating tips

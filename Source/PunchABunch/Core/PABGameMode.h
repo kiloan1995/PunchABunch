@@ -13,8 +13,10 @@ class APABArenaIsland;
 class UPABGameInstance;
 
 /**
- * Round flow: Lobby -> Countdown -> Playing -> RoundEnd -> (travel to the other arena) -> ... -> MatchEnd -> Lobby.
- * Each round uses the next gadget (Magnet, Glove, Lance). Last wizard standing wins the round.
+ * Tournament ("Last Man Standing"): Lobby -> [Countdown -> Playing -> RoundEnd -> travel to the next arena] x Rounds -> MatchEnd -> Lobby.
+ * Each round uses the next gadget (Magnet, Glove, Lance). The order in which riders run out of lives decides
+ * their finish place; each place scores tournament points (UPABTuning::PlacementPoints). Most points after
+ * the last round wins.
  */
 UCLASS()
 class PUNCHABUNCH_API APABGameMode : public AGameModeBase
@@ -46,7 +48,11 @@ protected:
 	void StartRoundHere();
 	void BeginPlaying();
 	void CheckRoundEnd();
+	/** Gives everyone who ran out of lives this frame their finish place, then checks for the round end. */
+	void ResolveEliminations();
+	void QueueResolveEliminations();
 	void EndRound(APABPlayerState* Winner);
+	void EndMatch();
 	void TravelToNextArena();
 	void ReturnToLobby();
 	void RespawnRider(APABRider* Rider);
@@ -56,10 +62,14 @@ protected:
 	AActor* PickSpawn(const AController* For) const;
 	float Now() const;
 	int32 GetLivesPerRound() const;
+	FString GetCurrentMapPath() const;
 
 	APABGameState* GetPABGameState() const;
 	UPABGameInstance* GetPABGameInstance() const;
 
 	UPROPERTY(Transient) TObjectPtr<APABArenaIsland> Island;
 	bool bRoundResolved = false;
+	/** Riders who lost their last life this frame: they share the same (best possible) place. */
+	TArray<TWeakObjectPtr<APABPlayerState>> PendingEliminated;
+	bool bResolveQueued = false;
 };

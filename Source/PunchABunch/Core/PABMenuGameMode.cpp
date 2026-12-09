@@ -4,7 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "Core/PABGameInstance.h"
 #include "EngineUtils.h"
-#include "FX/PABAudio.h"
+#include "FX/PABMusic.h"
 #include "UI/PABMainMenuWidget.h"
 
 APABMenuGameMode::APABMenuGameMode()
@@ -32,9 +32,9 @@ void APABMenuPlayerController::BeginPlay()
 		SetViewTarget(*It);
 		break;
 	}
-	if (UPABGameInstance* GI = GetGameInstance<UPABGameInstance>())
+	if (UPABMusicSubsystem* Music = UPABMusicSubsystem::Get(this))
 	{
-		GI->PlayMusic(EPABMusic::Menu);
+		Music->SetBaseMood(EPABMusicMood::Calm);
 	}
 	Menu = CreateWidget<UPABMainMenuWidget>(this, UPABMainMenuWidget::StaticClass());
 	if (Menu)

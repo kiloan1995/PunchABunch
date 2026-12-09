@@ -68,14 +68,4 @@ namespace PABAudio
 		const float Pitch = 1.f + FMath::FRandRange(-PitchJitter, PitchJitter);
 		UGameplayStatics::PlaySound2D(World, Sound, SfxVolume * Volume, Pitch);
 	}
-
-	USoundBase* GetMusic(EPABMusic Music)
-	{
-		switch (Music)
-		{
-		case EPABMusic::Menu:   return LoadQuiet(TEXT("MUS_Menu"));
-		case EPABMusic::Battle: return LoadQuiet(TEXT("MUS_Battle"));
-		default:                return nullptr;
-		}
-	}
 }

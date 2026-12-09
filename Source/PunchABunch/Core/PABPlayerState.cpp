@@ -9,6 +9,11 @@ void APABPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APABPlayerState, ColorIndex);
 	DOREPLIFETIME(APABPlayerState, Lives);
 	DOREPLIFETIME(APABPlayerState, RoundWins);
+	DOREPLIFETIME(APABPlayerState, TotalPoints);
+	DOREPLIFETIME(APABPlayerState, RoundPlace);
+	DOREPLIFETIME(APABPlayerState, RoundPoints);
+	DOREPLIFETIME(APABPlayerState, RoundKills);
+	DOREPLIFETIME(APABPlayerState, bInRound);
 	DOREPLIFETIME(APABPlayerState, Kills);
 	DOREPLIFETIME(APABPlayerState, Deaths);
 	DOREPLIFETIME(APABPlayerState, Bonks);
@@ -25,6 +30,7 @@ void APABPlayerState::CopyProperties(APlayerState* PlayerState)
 		Target->ColorIndex = ColorIndex;
 		Target->Lives = Lives;
 		Target->RoundWins = RoundWins;
+		Target->TotalPoints = TotalPoints;
 		Target->Kills = Kills;
 		Target->Deaths = Deaths;
 		Target->Bonks = Bonks;
@@ -37,8 +43,18 @@ void APABPlayerState::CopyProperties(APlayerState* PlayerState)
 void APABPlayerState::ResetMatchStats()
 {
 	RoundWins = 0;
+	TotalPoints = 0;
 	Kills = 0;
 	Deaths = 0;
 	Bonks = 0;
 	HazardDeaths = 0;
+	ResetRoundStats();
+}
+
+void APABPlayerState::ResetRoundStats()
+{
+	RoundPlace = 0;
+	RoundPoints = 0;
+	RoundKills = 0;
+	bInRound = false;
 }
