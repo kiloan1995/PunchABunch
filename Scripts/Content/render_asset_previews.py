@@ -5,13 +5,17 @@ Run it through Scripts/Content/render_asset_previews.ps1 (launches the editor, t
 or by hand in an open editor via Tools > Execute Python Script (opens a new unsaved map; save your work first).
 It runs inside the full editor (not a commandlet) so shaders compile and textures stream in between frames.
 
-Per mesh it writes:
-  <out>/<Category>/<AssetFolder>__<Mesh>.png   two views side by side: 3/4 view and front view
-and one <out>/index.json with path, size (cm), triangle count, nanite flag and materials for every mesh.
+Every StaticMesh asset in every subfolder of the root is included. Per mesh it writes:
+  <out>/<TopFolder>/<Sub_Folder_Path>__<Mesh>.png   two views side by side: 3/4 view and front view
+(<TopFolder> = first folder below /Game, <Sub_Folder_Path> = the full rest of the folder path, so equally named
+meshes in different folders never collide; very long names are shortened to "<hash>_<Mesh>").
+Also <out>/index.json with path, size (cm), triangle count, nanite flag and materials for every mesh, and
+<out>/failed.json listing meshes that could not be loaded or rendered (one failure never stops the run).
 
 Already rendered meshes are skipped, so re-running after adding assets only renders the new ones.
 Set PAB_PREVIEW_FORCE=1 to render everything again. PAB_PREVIEW_ROOT limits it to one content folder (default /Game).
 """
+import hashlib
 import json
 import math
 import os
@@ -50,17 +54,13 @@ def find_meshes():
         if str(data.asset_class_path.asset_name) != "StaticMesh":
             continue
         pkg = str(data.package_name)
-        # Path below /Game, without the package itself: e.g. [Fab, Megascans, 3D, Castle_Wall_sbfwH, Raw, ...].
+        # Folders below /Game, without the package itself: e.g. [Kobo_Nature, Meshes, Rocks].
         rel = pkg[len("/Game"):].strip("/").split("/")[:-1] if pkg.startswith("/Game/") else pkg.strip("/").split("/")[:-1]
-        if len(rel) >= 4 and rel[0] == "Fab" and rel[1] == "Megascans":
-            # Megascans: category 3D / Plants, folder = the asset's own folder.
-            category, folder = rel[2], rel[3]
-        elif len(rel) >= 2:
-            # Anything else: top-level folder is the category, the next folder groups the mesh.
-            category, folder = rel[0], "_".join(rel[1:3])
-        else:
-            category, folder = (rel[0] if rel else "Root"), str(data.asset_name)
-        out.append({"package": pkg, "object": str(data.package_name) + "." + str(data.asset_name),
+        # Top-level content folder is the category; the full remaining folder path groups the mesh, so meshes
+        # with the same name in different subfolders never share an output file.
+        category = rel[0] if rel else "Root"
+        folder = "_".join(rel[1:]) if len(rel) > 1 else "_root"
+        out.append({"package": pkg, "object": pkg + "." + str(data.asset_name),
                     "name": str(data.asset_name), "category": category, "folder": folder})
     out.sort(key=lambda m: (m["category"], m["folder"], m["name"]))
     return out
@@ -71,12 +71,25 @@ def _safe(text):
     return "".join(c if (c.isascii() and (c.isalnum() or c in "-_.")) else "_" for c in text)
 
 
+MAX_BASE_NAME = 120  # keeps <out>/_views/<Category>/<name>__v0.png well under the Windows 260-char path limit
+
+
 def base_name(m):
-    return _safe("%s__%s" % (m["folder"], m["name"]))
+    name = _safe("%s__%s" % (m["folder"], m["name"]))
+    if len(name) > MAX_BASE_NAME:
+        # Deep folder paths: keep the mesh name readable, make it unique with a hash of the full object path.
+        digest = hashlib.sha1(m["object"].encode("utf-8")).hexdigest()[:8]
+        tail = _safe(m["name"])[:MAX_BASE_NAME - 10]
+        name = "%s_%s" % (digest, tail)
+    return name
 
 
 def output_file(m):
     return os.path.join(OUT_DIR, _safe(m["category"]), base_name(m) + ".png")
+
+
+def view_file(m, view_index):
+    return os.path.join(OUT_DIR, "_views", _safe(m["category"]), "%s__v%d.png" % (base_name(m), view_index))
 
 
 class Renderer:
@@ -87,14 +100,33 @@ class Renderer:
         if os.path.exists(self.index_path) and not FORCE:
             with open(self.index_path, "r", encoding="utf-8") as f:
                 self.index = {e["object"]: e for e in json.load(f)}
-        self.todo = [m for m in self.meshes if FORCE or not os.path.exists(output_file(m))]
-        log("%d meshes under %s, %d to render -> %s" % (len(self.meshes), ROOT, len(self.todo), OUT_DIR))
+        # Forget meshes that no longer exist (deleted assets) and entries written under an older naming scheme.
+        current = {m["object"]: m for m in self.meshes}
+        self.index = {k: e for k, e in self.index.items()
+                      if k in current and e.get("preview") == self._preview_rel(current[k])}
+        # Not rendered yet = neither the joined preview nor both raw views exist (a hand run in the editor leaves
+        # only the views until the .ps1 -SheetsOnly step joins them).
+        self.todo = [m for m in self.meshes if FORCE or not self._rendered(m)]
+        self.failed = []
+        self.failed_path = os.path.join(OUT_DIR, "failed.json")
+        log("%d static meshes under %s, %d to render -> %s" % (len(self.meshes), ROOT, len(self.todo), OUT_DIR))
         self.state = "setup"
         self.wait = 0
         self.current = None
         self.actor = None
         self.views_done = []
         self.handle = None
+
+    @staticmethod
+    def _preview_rel(m):
+        return os.path.relpath(output_file(m), OUT_DIR).replace("\\", "/")
+
+    def _rendered(self, m):
+        if m["object"] not in self.index:
+            return False
+        if os.path.exists(output_file(m)):
+            return True
+        return all(os.path.exists(view_file(m, i)) for i in range(len(VIEWS)))
 
     # ------------------------------------------------------------------ scene
     def build_scene(self):
@@ -157,7 +189,7 @@ class Renderer:
     def place(self, m):
         mesh = eal.load_asset(m["object"])
         if not isinstance(mesh, unreal.StaticMesh):
-            log("skip (failed to load, LFS pointer?): " + m["object"])
+            self.fail(m, "failed to load (LFS pointer / missing dependency?)")
             return False
         bounds = mesh.get_bounds()
         ext = bounds.box_extent
@@ -204,7 +236,7 @@ class Renderer:
             "size_cm": [round(size.x, 1), round(size.y, 1), round(size.z, 1)],
             "pivot_offset_cm": [round(org.x, 1), round(org.y, 1), round(org.z - ext.z, 1)],
             "triangles_lod0": tris, "nanite": nanite, "materials": materials,
-            "preview": os.path.relpath(output_file(m), OUT_DIR).replace("\\", "/"),
+            "preview": self._preview_rel(m),
         }
         return True
 
@@ -216,31 +248,45 @@ class Renderer:
         self.cap_actor.set_actor_location_and_rotation(cam, rot, False, True)
 
     def export_view(self, m, view_index):
-        name = "%s__v%d" % (base_name(m), view_index)
-        folder = os.path.join(OUT_DIR, "_views", _safe(m["category"]))
+        path = view_file(m, view_index)
+        folder, file_name = os.path.split(path)
+        name = file_name[:-len(".png")]
         os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, name + ".png")
-        unreal.RenderingLibrary.export_render_target(self.world, self.rt, folder, name + ".png")
+        unreal.RenderingLibrary.export_render_target(self.world, self.rt, folder, file_name)
         # Depending on the engine version the exporter may or may not append its own extension.
         for candidate in (path + ".png", os.path.join(folder, name)):
             if not os.path.exists(path) and os.path.exists(candidate):
                 os.replace(candidate, path)
         if not os.path.exists(path):
-            log("WARNING export produced no file for " + name)
+            raise RuntimeError("export produced no file for " + name)
         return path
+
+    def fail(self, m, reason):
+        log("FAILED %s: %s" % (m["object"], reason))
+        self.failed.append({"object": m["object"], "reason": reason})
+        self.index.pop(m["object"], None)
 
     def save_index(self):
         os.makedirs(OUT_DIR, exist_ok=True)
         with open(self.index_path, "w", encoding="utf-8") as f:
             json.dump(sorted(self.index.values(), key=lambda e: e["object"]), f, indent=1)
+        with open(self.failed_path, "w", encoding="utf-8") as f:
+            json.dump(self.failed, f, indent=1)
 
     # ------------------------------------------------------------------ state machine (one step per editor tick)
     def tick(self, _dt):
         try:
             self.step()
-        except Exception as e:  # never leave the editor hanging
-            log("ERROR %r" % e)
-            self.finish()
+        except Exception as e:
+            if self.state == "setup" or not self.current:
+                # Scene could not be built: nothing can render, never leave the editor hanging.
+                log("ERROR %r" % e)
+                self.finish()
+                return
+            # One broken mesh must not stop the run: record it and move on to the next one.
+            self.fail(self.current, repr(e))
+            self.wait = 0
+            self.state = "next"
 
     def step(self):
         if self.wait > 0:
@@ -286,7 +332,9 @@ class Renderer:
         if self.handle:
             unreal.unregister_slate_post_tick_callback(self.handle)
             self.handle = None
-        log("done: %s (run render_asset_previews.ps1 -SheetsOnly for contact sheets)" % OUT_DIR)
+        log("done: %d static meshes, %d in index, %d failed (see failed.json) -> %s"
+            % (len(self.meshes), len(self.index), len(self.failed), OUT_DIR))
+        log("run render_asset_previews.ps1 -SheetsOnly for contact sheets")
         if QUIT_WHEN_DONE:
             unreal.SystemLibrary.quit_editor()
 
