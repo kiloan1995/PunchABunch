@@ -6,7 +6,6 @@
 #include "PABBurningBarrel.generated.h"
 
 class UStaticMeshComponent;
-class USphereComponent;
 class UPointLightComponent;
 class UMaterialInstanceDynamic;
 class UPABParticles;
@@ -14,11 +13,10 @@ class APABPlayerState;
 class APABRider;
 
 /**
- * Burning barrel: a physics prop (resting, not simulated, until first hit) that can be bumped, punched, pulled and rolled around (and off the
- * island). As soon as a wizard touches it or anything hits it (gadgets, other explosions) it starts
- * burning for BarrelFuseMin..Max seconds, then explodes:
+ * Burning barrel: a heavy physics prop (resting, not simulated, until first hit) that can be bumped, punched, pulled and rolled around (and off the
+ * island). Any rider touch, gadget hit or nearby explosion lights it, then it burns for BarrelFuseMin..Max seconds and explodes:
  * everyone inside the blast radius is popped, riders and barrels a bit further out get shoved.
- * The wizard who lit it gets the knockout credit. Reappears at its start spot after BarrelRespawnTime.
+ * The wizard who lit it gets the knockout credit. Once gone it stays gone until the round resets.
  */
 UCLASS()
 class PUNCHABUNCH_API APABBurningBarrel : public AActor
@@ -28,6 +26,7 @@ class PUNCHABUNCH_API APABBurningBarrel : public AActor
 public:
 	APABBurningBarrel();
 
+	virtual void PostLoad() override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -58,12 +57,11 @@ protected:
 	/** Server time when it explodes (0 = not lit). */
 	UPROPERTY(ReplicatedUsing = OnRep_State) float BurnEndTime = 0.f;
 	UPROPERTY(ReplicatedUsing = OnRep_State) float BurnDuration = 0.f;
-	/** Exploded or fell off the island; waiting to respawn. */
+	/** Exploded or fell off the island; stays gone until the round resets. */
 	UPROPERTY(ReplicatedUsing = OnRep_State) bool bGone = false;
 
 	/** Physics body (the barrel itself). */
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Trigger;
 	/** Unscaled holder for the decorative parts (rolls with the body). */
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> VisualRoot;
 
@@ -75,7 +73,6 @@ protected:
 	TWeakObjectPtr<APABPlayerState> Igniter;
 	TMap<TWeakObjectPtr<APABRider>, float> TouchCooldowns;
 	FTransform HomeTransform;
-	float RespawnAt = 0.f;
 	float SizzleTimer = 0.f;
 	float FlashTime = 10.f;
 };

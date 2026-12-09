@@ -530,10 +530,14 @@ void APABRider::OnBroomBump(const FHitResult& Hit, const FVector& PreVelocity)
 	}
 	if (APABBurningBarrel* Barrel = Cast<APABBurningBarrel>(Hit.GetActor()))
 	{
-		// Fly into a barrel and it gets bowled along (and lit, via its touch trigger).
+		// Fly into a barrel: it gets bowled along and lit.
 		FVector Push = PreVelocity;
 		Push.Z = 0.f;
 		Barrel->Shove(Push * 0.8f + (-Hit.Normal.GetSafeNormal2D()) * 150.f, Hit.ImpactPoint + FVector(0, 0, 20.f));
+		if (Barrel->CanIgnite())
+		{
+			Barrel->Ignite(GetPABPlayerState());
+		}
 		return;
 	}
 	APABRider* Other = Cast<APABRider>(Hit.GetActor());

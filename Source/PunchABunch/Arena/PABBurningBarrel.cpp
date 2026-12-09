@@ -2,7 +2,6 @@
 #include "Arena/PABBurningBarrel.h"
 
 #include "Components/PointLightComponent.h"
-#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/PABGameMode.h"
 #include "Core/PABPlayerState.h"
@@ -27,6 +26,13 @@ namespace
 	const float BarrelHalfHeight = 65.f;
 	/** Below this Z the barrel has fallen off the island. */
 	const float LostZ = -1500.f;
+	/**
+	 * A rider counts as touching within this 2D distance of the barrel center: barrel radius (~62, ~65 at
+	 * the end caps when tipped over) + rider capsule radius (48) + slack, so brushing contact counts.
+	 */
+	const float TouchRadius = 135.f;
+	/** Riders hover at ~130, the barrel center sits at ~67 (lower when tipped over). */
+	const float TouchHeight = 160.f;
 }
 
 APABBurningBarrel::APABBurningBarrel()
@@ -42,9 +48,8 @@ APABBurningBarrel::APABBurningBarrel()
 	Body->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	// Stays put (kinematic) until something hits it for the first time; see Shove().
 	Body->SetSimulatePhysics(false);
-	Body->SetMassOverrideInKg(NAME_None, 45.f, true);
-	Body->SetLinearDamping(0.35f);
-	Body->SetAngularDamping(0.8f);
+	Body->SetLinearDamping(1.2f);
+	Body->SetAngularDamping(1.5f);
 	Body->SetCastShadow(true);
 	Body->SetNotifyRigidBodyCollision(false);
 	RootComponent = Body;
@@ -52,15 +57,17 @@ APABBurningBarrel::APABBurningBarrel()
 	VisualRoot = CreateDefaultSubobject<USceneComponent>(TEXT("VisualRoot"));
 	VisualRoot->SetupAttachment(Body);
 	VisualRoot->SetUsingAbsoluteScale(true);
+}
 
-	Trigger = CreateDefaultSubobject<USphereComponent>(TEXT("Trigger"));
-	Trigger->SetupAttachment(Body);
-	Trigger->SetUsingAbsoluteScale(true);
-	Trigger->InitSphereRadius(110.f);
-	Trigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	Trigger->SetCollisionResponseToAllChannels(ECR_Ignore);
-	Trigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	Trigger->SetGenerateOverlapEvents(true);
+void APABBurningBarrel::PostLoad()
+{
+	Super::PostLoad();
+	// Older saved instances lost their root reference (it pointed at a component that no longer exists),
+	// which put every barrel at the world origin. Body is always the root.
+	if (!RootComponent && Body)
+	{
+		SetRootComponent(Body);
+	}
 }
 
 void APABBurningBarrel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -97,6 +104,8 @@ void APABBurningBarrel::BeginPlay()
 	FVector Home = HomeTransform.GetLocation();
 	Home.Z = BarrelHalfHeight + 2.f;
 	HomeTransform = FTransform(FRotator(0.f, HomeTransform.Rotator().Yaw, 0.f), Home);
+	// Set here, not in the constructor: the physics material isn't available during CDO construction.
+	Body->SetMassOverrideInKg(NAME_None, UPABTuning::Get()->BarrelMass, true);
 	// Clients follow the server's replicated movement; the server only simulates once hit.
 	Body->SetSimulatePhysics(false);
 	if (HasAuthority())
@@ -169,12 +178,13 @@ void APABBurningBarrel::BuildVisuals()
 
 // ------------------------------------------------------------------------------------- Gameplay
 
-void APABBurningBarrel::Shove(const FVector& VelocityChange, const FVector& AtLocation)
+void APABBurningBarrel::Shove(const FVector& InVelocityChange, const FVector& AtLocation)
 {
 	if (!HasAuthority() || bGone)
 	{
 		return;
 	}
+	const FVector VelocityChange = InVelocityChange * UPABTuning::Get()->BarrelPushScale;
 	if (!Body->IsSimulatingPhysics())
 	{
 		// First hit: from now on it is a real physics prop.
@@ -214,10 +224,9 @@ void APABBurningBarrel::MulticastIgnite_Implementation()
 
 void APABBurningBarrel::Vanish()
 {
-	const UPABTuning* T = UPABTuning::Get();
+	// Gone for the rest of the round; only ResetBarrel (round start / back to lobby) brings it back.
 	bGone = true;
 	BurnEndTime = 0.f;
-	RespawnAt = T->BarrelRespawnTime > 0.f ? GetWorld()->GetTimeSeconds() + T->BarrelRespawnTime : 0.f;
 	Body->SetSimulatePhysics(false);
 	OnRep_State();
 }
@@ -308,7 +317,6 @@ void APABBurningBarrel::ResetBarrel()
 	bGone = false;
 	BurnEndTime = 0.f;
 	BurnDuration = 0.f;
-	RespawnAt = 0.f;
 	Igniter.Reset();
 	TouchCooldowns.Reset();
 	Body->SetSimulatePhysics(false);
@@ -323,7 +331,6 @@ void APABBurningBarrel::OnRep_State()
 	VisualRoot->SetVisibility(!bGone, true);
 	Body->SetVisibility(!bGone, false);
 	Body->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
-	Trigger->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
 	if (Flames) { Flames->bEmitting = bBurning; }
 	if (Embers) { Embers->bEmitting = bBurning; }
 	if (!bBurning && BodyMat)
@@ -338,15 +345,26 @@ void APABBurningBarrel::OnRep_State()
 
 void APABBurningBarrel::ServerTickTouches()
 {
-	TArray<AActor*> Overlapping;
-	Trigger->GetOverlappingActors(Overlapping, APABRider::StaticClass());
+	// Plain distance test instead of overlap events: those were not reliably refreshed while the barrel
+	// rested or rolled under physics, so touches got missed.
+	const FVector Center = GetActorLocation();
 	const float Now = GetWorld()->GetTimeSeconds();
-	for (AActor* A : Overlapping)
+	for (TActorIterator<APABRider> It(GetWorld()); It; ++It)
 	{
-		APABRider* Rider = Cast<APABRider>(A);
+		APABRider* Rider = *It;
 		if (!Rider || Rider->IsDead())
 		{
 			continue;
+		}
+		const FVector D = Rider->GetActorLocation() - Center;
+		if (D.Size2D() > TouchRadius || FMath::Abs(D.Z) > TouchHeight)
+		{
+			continue;
+		}
+		// Any touch lights it.
+		if (CanIgnite())
+		{
+			Ignite(Rider->GetPABPlayerState());
 		}
 		float& Until = TouchCooldowns.FindOrAdd(Rider);
 		if (Now < Until)
@@ -354,16 +372,12 @@ void APABBurningBarrel::ServerTickTouches()
 			continue;
 		}
 		Until = Now + 0.25f;
-		// Riders brushing past nudge it along and light it.
+		// Riders brushing past nudge it along.
 		FVector Push = Rider->GetVelocity();
 		Push.Z = 0.f;
 		if (Push.Size() > 50.f)
 		{
 			Shove(Push * 0.35f, GetActorLocation() + FVector(0, 0, 30.f));
-		}
-		if (CanIgnite())
-		{
-			Ignite(Rider->GetPABPlayerState());
 		}
 	}
 }
@@ -373,27 +387,18 @@ void APABBurningBarrel::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Time = GetWorld()->GetTimeSeconds();
 
-	if (HasAuthority())
+	if (HasAuthority() && !bGone)
 	{
-		if (!bGone)
+		ServerTickTouches();
+		if (GetActorLocation().Z < LostZ)
 		{
-			ServerTickTouches();
-			if (GetActorLocation().Z < LostZ)
-			{
-				// Rolled off the island: gone without a bang.
-				UE_LOG(LogTemp, Log, TEXT("PAB Barrel %s fell off"), *GetName());
-				Vanish();
-			}
-			else if (IsBurning() && ServerNow() >= BurnEndTime)
-			{
-				Explode();
-			}
+			// Rolled off the island: gone without a bang.
+			UE_LOG(LogTemp, Log, TEXT("PAB Barrel %s fell off"), *GetName());
+			Vanish();
 		}
-		else if (RespawnAt > 0.f && Time >= RespawnAt)
+		else if (IsBurning() && ServerNow() >= BurnEndTime)
 		{
-			ResetBarrel();
-			UE_LOG(LogTemp, Log, TEXT("PAB Barrel %s is back"), *GetName());
-			APABBurstActor::Spawn(GetWorld(), GetActorLocation(), { FLinearColor(0.9f, 0.8f, 1.f) }, 10, 250.f, 18.f, 0.6f, 0.f);
+			Explode();
 		}
 	}
 

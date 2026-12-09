@@ -100,6 +100,8 @@ public:
 	/** Riders between the blast radius and this radius are knocked away. */
 	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelShoveRadius = 750.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelShoveImpulse = 1900.f;
-	/** Seconds until an exploded barrel reappears (0 = only at the next round). */
-	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelRespawnTime = 20.f;
+	/** Physics mass; resists the push riders apply when they slide along it. */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelMass = 160.f;
+	/** Scales every shove (bumps, gadgets, blasts): lower = heavier-feeling barrel. */
+	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelPushScale = 0.4f;
 };
