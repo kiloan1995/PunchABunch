@@ -151,8 +151,8 @@ void APABArenaIsland::AddLamp(const FVector& Location, const FLinearColor& Color
 	UMaterialInterface* Metal = PABVisuals::MakeToon(this, FLinearColor(0.12f, 0.1f, 0.12f));
 	if (bBrazier)
 	{
-		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, Location + FVector(0, 0, Height * 0.5f), FRotator::ZeroRotator, FVector(0.25f, 0.25f, Height / 100.f), Metal);
-		PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Location + FVector(0, 0, Height + 10.f), FRotator::ZeroRotator, FVector(1.1f, 1.1f, 0.5f), Metal);
+		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, Location + FVector(0, 0, Height * 0.5f), FRotator::ZeroRotator, FVector(0.25f, 0.25f, Height / 100.f), Metal, true);
+		PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Location + FVector(0, 0, Height + 10.f), FRotator::ZeroRotator, FVector(1.1f, 1.1f, 0.5f), Metal, true);
 		PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Location + FVector(0, 0, Height + 30.f), FRotator::ZeroRotator, FVector(0.6f, 0.6f, 0.35f), PABVisuals::MakeGlow(this, FLinearColor(1.f, 0.35f, 0.05f), 12.f));
 		if (bInGame)
 		{
@@ -187,8 +187,8 @@ void APABArenaIsland::AddLamp(const FVector& Location, const FLinearColor& Color
 	}
 	else
 	{
-		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, Location + FVector(0, 0, Height * 0.5f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, Height / 100.f), Metal);
-		PABVisuals::AddPart(this, RootComponent, EPABShape::Cone, Location + FVector(0, 0, Height + 48.f), FRotator::ZeroRotator, FVector(0.5f, 0.5f, 0.3f), Metal);
+		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, Location + FVector(0, 0, Height * 0.5f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, Height / 100.f), Metal, true);
+		PABVisuals::AddPart(this, RootComponent, EPABShape::Cone, Location + FVector(0, 0, Height + 48.f), FRotator::ZeroRotator, FVector(0.5f, 0.5f, 0.3f), Metal, true);
 		PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Location + FVector(0, 0, Height + 18.f), FRotator::ZeroRotator, FVector(0.36f), PABVisuals::MakeGlow(this, Color, 10.f));
 	}
 
@@ -255,7 +255,7 @@ void APABArenaIsland::BuildGreenhouseDecor()
 		const FVector Base = EllipsePoint(A, Rng.FRandRange(0.95f, 1.0f));
 		if (i % 4 == 0)
 		{
-			PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Base + FVector(0, 0, 30), FRotator::ZeroRotator, FVector(Rng.FRandRange(0.9f, 1.3f), Rng.FRandRange(0.9f, 1.3f), 0.8f), Bush);
+			PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, Base + FVector(0, 0, 30), FRotator::ZeroRotator, FVector(Rng.FRandRange(0.9f, 1.3f), Rng.FRandRange(0.9f, 1.3f), 0.8f), Bush, true);
 			continue;
 		}
 		const float H = Rng.FRandRange(40.f, 90.f);
@@ -283,7 +283,7 @@ void APABArenaIsland::BuildGreenhouseDecor()
 	for (int32 i = 0; i < 6; ++i)
 	{
 		const float A = 2.f * PI * (i + 0.5f) / 6;
-		PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, EllipsePoint(A, 0.93f, 25.f), FRotator::ZeroRotator, FVector(0.6f, 0.6f, 0.45f), Pumpkin);
+		PABVisuals::AddPart(this, RootComponent, EPABShape::Sphere, EllipsePoint(A, 0.93f, 25.f), FRotator::ZeroRotator, FVector(0.6f, 0.6f, 0.45f), Pumpkin, true);
 		AddLamp(EllipsePoint(A + 0.25f, 0.95f), FLinearColor(1.f, 0.8f, 0.45f), 170.f, false);
 	}
 
@@ -328,7 +328,7 @@ void APABArenaIsland::BuildClocktowerDecor()
 	{
 		const float A = 2.f * PI * i / 5 + 0.3f;
 		const FVector Base = EllipsePoint(A, 0.96f);
-		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, Base + FVector(0, 0, 90.f), FRotator::ZeroRotator, FVector(0.55f, 0.55f, 1.8f), Brick);
+		PABVisuals::AddPart(this, RootComponent, EPABShape::Cylinder, Base + FVector(0, 0, 90.f), FRotator::ZeroRotator, FVector(0.55f, 0.55f, 1.8f), Brick, true);
 		if (bInGame)
 		{
 			UPABParticles* Smoke = NewObject<UPABParticles>(this);
