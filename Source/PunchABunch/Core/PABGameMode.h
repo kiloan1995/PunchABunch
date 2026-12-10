@@ -14,7 +14,7 @@ class UPABGameInstance;
 
 /**
  * Tournament ("Last Man Standing"): Lobby -> [Countdown -> Playing -> RoundEnd -> travel to the next arena] x Rounds -> MatchEnd -> Lobby.
- * Each round uses the next gadget (Magnet, Glove, Lance). The order in which riders run out of lives decides
+ * Each round uses the next weapon (EPABGadget order; currently only the Lance). The order in which riders run out of lives decides
  * their finish place; each place scores tournament points (UPABTuning::PlacementPoints). Most points after
  * the last round wins.
  */

@@ -48,7 +48,7 @@ public:
 	int32 RoundIndex = 0;
 	/** Arena map per round of the running tournament (built when the match starts). */
 	TArray<FString> ArenaOrder;
-	EPABGadget LobbyGadget = EPABGadget::Glove;
+	EPABGadget LobbyGadget = EPABGadget::Lance;
 
 	UPROPERTY() FString PlayerName;
 	UPROPERTY() FString StatusText;

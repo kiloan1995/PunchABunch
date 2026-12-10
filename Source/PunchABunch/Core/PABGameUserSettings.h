@@ -12,7 +12,6 @@ UENUM(BlueprintType)
 enum class EPABKeyAction : uint8
 {
 	Fly,
-	SparkBurst,
 	Gadget,
 	GadgetAlt,
 	Scoreboard,
@@ -20,13 +19,16 @@ enum class EPABKeyAction : uint8
 	Count UMETA(Hidden),
 };
 
-/** One remapped key (stored as (Action=Fly,Key=F): struct fields parse back reliably from the ini). */
+/**
+ * One remapped key (stored as (Action=Fly,Key=F): struct fields parse back reliably from the ini). An entry whose
+ * action no longer exists (e.g. the removed SparkBurst) loads as Count and is ignored.
+ */
 USTRUCT()
 struct FPABKeyBinding
 {
 	GENERATED_BODY()
 
-	UPROPERTY() EPABKeyAction Action = EPABKeyAction::Fly;
+	UPROPERTY() EPABKeyAction Action = EPABKeyAction::Count;
 	UPROPERTY() FKey Key;
 };
 

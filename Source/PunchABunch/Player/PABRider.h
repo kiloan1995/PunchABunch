@@ -12,8 +12,6 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UPABBroomMovementComponent;
 class UPABGadgetComponent;
-class UPABGadget_Magnet;
-class UPABGadget_Glove;
 class UPABGadget_Lance;
 class UPABParticles;
 class APABPlayerState;
@@ -36,7 +34,6 @@ public:
 
 	// ---------------- Input (called by the local player controller) ----------------
 	void SetThrottle(bool bAccel);
-	void SetBoost(bool bBoost);
 	void GadgetInput(bool bPrimary, bool bPressed);
 
 	// ---------------- State queries ----------------
@@ -48,11 +45,15 @@ public:
 	bool IsInvulnerable() const;
 	bool IsMovementFrozen() const;
 	bool IsModifierActive() const;
+	/** Boost granted by the held weapon modifier; also correct for remote riders (from the replicated modifier). */
+	bool IsBoosting() const;
 	float GetOutOfBoundsAlpha() const { return OOBAlpha; }
 	int32 GetThornHits() const { return ThornHits; }
 	APABPlayerState* GetPABPlayerState() const;
 	FLinearColor GetHouseColor() const;
-	void GetModifierMultipliers(float& OutSpeedMul, float& OutTurnMul) const;
+	/** The active weapon's effect while its modifier (aim) input is held; see UPABGadgetComponent::GetModifierEffect. */
+	void GetModifierEffect(float& OutSpeedMul, float& OutTurnMul, bool& bOutBoost) const;
+	float GetModifierBlendSpeed() const;
 
 	// ---------------- Server gameplay ----------------
 	/** Server: push this rider. Instigator gets kill credit for a while. */
@@ -78,20 +79,12 @@ public:
 
 	// Visual parts (public so gadgets can animate them).
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<USceneComponent> VisualRoot;
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<USceneComponent> GadgetMagnetRoot;
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<USceneComponent> GadgetGloveRoot;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<USceneComponent> GadgetLanceRoot;
 
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> MagnetOrb;
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UPABParticles> MagnetField;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UPABParticles> GadgetBurst;
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> GloveSpring;
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> GloveFist;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<USceneComponent> LancePivot;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> LanceTip;
 
-	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> MagnetOrbMat;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GloveFistMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LanceTipMat;
 
 protected:
@@ -129,14 +122,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> HatStar;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> BroomStick;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> BroomBristles;
-	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> MagnetWand;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> LanceShaft;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UStaticMeshComponent> LanceGuard;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UPABParticles> SparkTrail;
 	UPROPERTY(VisibleAnywhere, Category = "Visual") TObjectPtr<UPABParticles> BoostFlare;
 
-	UPROPERTY(VisibleAnywhere, Category = "Gadgets") TObjectPtr<UPABGadget_Magnet> MagnetGadget;
-	UPROPERTY(VisibleAnywhere, Category = "Gadgets") TObjectPtr<UPABGadget_Glove> GloveGadget;
 	UPROPERTY(VisibleAnywhere, Category = "Gadgets") TObjectPtr<UPABGadget_Lance> LanceGadget;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RobeMat;

@@ -89,26 +89,6 @@ APABRider::APABRider(const FObjectInitializer& ObjectInitializer)
 	HatCone = MakePart(TEXT("HatCone"), VisualRoot, EPABShape::Cone, FVector(-8, 0, 118), FRotator(-14, 0, 0), FVector(0.55f, 0.55f, 0.9f));
 	HatStar = MakePart(TEXT("HatStar"), HatCone, EPABShape::Sphere, FVector(0, 0, 52), FRotator::ZeroRotator, FVector(0.3f));
 
-	// Gadget: Lodestone charm (wand + glowing orb)
-	GadgetMagnetRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GadgetMagnetRoot"));
-	GadgetMagnetRoot->SetupAttachment(VisualRoot);
-	GadgetMagnetRoot->SetRelativeLocation(FVector(30, 42, 10));
-	MagnetWand = MakePart(TEXT("MagnetWand"), GadgetMagnetRoot, EPABShape::Cylinder, FVector(30, 0, 0), FRotator(90, 0, 0), FVector(0.06f, 0.06f, 0.7f));
-	MagnetOrb = MakePart(TEXT("MagnetOrb"), GadgetMagnetRoot, EPABShape::Sphere, FVector(72, 0, 0), FRotator::ZeroRotator, FVector(0.38f));
-	MagnetField = CreateDefaultSubobject<UPABParticles>(TEXT("MagnetField"));
-	MagnetField->SetupAttachment(GadgetMagnetRoot);
-	MagnetField->SetRelativeLocation(FVector(650, 0, 0));
-	MagnetField->Color = FLinearColor(0.3f, 0.6f, 1.f);
-	MagnetField->Velocity = FVector(-1100, 0, 0);
-	MagnetField->VelocitySpread = 60.f;
-	MagnetField->Extent = FVector(80, 280, 30);
-	MagnetField->Lifetime = 0.55f;
-	MagnetField->SpawnRate = 90.f;
-	MagnetField->MaxParticles = 80;
-	MagnetField->Size = 12.f;
-	MagnetField->EndSizeScale = 0.3f;
-	MagnetField->bEmitting = false;
-
 	GadgetBurst = CreateDefaultSubobject<UPABParticles>(TEXT("GadgetBurst"));
 	GadgetBurst->SetupAttachment(VisualRoot);
 	GadgetBurst->SetRelativeLocation(FVector(100, 30, 10));
@@ -120,13 +100,6 @@ APABRider::APABRider(const FObjectInitializer& ObjectInitializer)
 	GadgetBurst->Size = 16.f;
 	GadgetBurst->MaxParticles = 60;
 	GadgetBurst->Extent = FVector(10.f);
-
-	// Gadget: Bonk glove on a spring
-	GadgetGloveRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GadgetGloveRoot"));
-	GadgetGloveRoot->SetupAttachment(VisualRoot);
-	GadgetGloveRoot->SetRelativeLocation(FVector(40, 40, 8));
-	GloveSpring = MakePart(TEXT("GloveSpring"), GadgetGloveRoot, EPABShape::Cylinder, FVector(30, 0, 0), FRotator(90, 0, 0), FVector(0.1f, 0.1f, 0.6f));
-	GloveFist = MakePart(TEXT("GloveFist"), GadgetGloveRoot, EPABShape::Sphere, FVector(75, 0, 0), FRotator::ZeroRotator, FVector(0.6f, 0.55f, 0.5f));
 
 	// Gadget: Unicorn lance
 	GadgetLanceRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GadgetLanceRoot"));
@@ -166,8 +139,6 @@ APABRider::APABRider(const FObjectInitializer& ObjectInitializer)
 	BoostFlare->Size = 20.f;
 	BoostFlare->Color = FLinearColor(0.4f, 0.8f, 1.f);
 
-	MagnetGadget = CreateDefaultSubobject<UPABGadget_Magnet>(TEXT("MagnetGadget"));
-	GloveGadget = CreateDefaultSubobject<UPABGadget_Glove>(TEXT("GloveGadget"));
 	LanceGadget = CreateDefaultSubobject<UPABGadget_Lance>(TEXT("LanceGadget"));
 
 	for (UStaticMeshComponent* C : { HatCone.Get(), Body.Get(), Head.Get(), BroomBristles.Get() })
@@ -203,14 +174,8 @@ void APABRider::BuildMaterials()
 	EyeL->SetMaterial(0, Eye);
 	EyeR->SetMaterial(0, Eye);
 	BroomStick->SetMaterial(0, PABVisuals::MakeToon(this, WoodColor));
-	MagnetWand->SetMaterial(0, PABVisuals::MakeToon(this, WoodColor));
 	BroomBristles->SetMaterial(0, PABVisuals::MakeToon(this, StrawColor));
 
-	MagnetOrbMat = PABVisuals::MakeGlow(this, FLinearColor(0.3f, 0.55f, 1.f), 5.f);
-	MagnetOrb->SetMaterial(0, MagnetOrbMat);
-	GloveSpring->SetMaterial(0, PABVisuals::MakeToon(this, FLinearColor(0.75f, 0.75f, 0.8f)));
-	GloveFistMat = PABVisuals::MakeToon(this, FLinearColor(0.95f, 0.08f, 0.1f));
-	GloveFist->SetMaterial(0, GloveFistMat);
 	LanceShaft->SetMaterial(0, PABVisuals::MakeToon(this, PearlColor, 0.3f));
 	LanceGuard->SetMaterial(0, HatMat);
 	LanceTipMat = PABVisuals::MakeGlow(this, FLinearColor(1.f, 0.4f, 0.9f), 10.f);
@@ -250,15 +215,13 @@ float APABRider::GetServerTime() const
 EPABGadget APABRider::GetCurrentGadgetType() const
 {
 	const APABGameState* GS = GetWorld() ? GetWorld()->GetGameState<APABGameState>() : nullptr;
-	return GS ? GS->CurrentGadget : EPABGadget::Glove;
+	return GS ? GS->CurrentGadget : EPABGadget::Lance;
 }
 
 UPABGadgetComponent* APABRider::GetGadget(EPABGadget Type) const
 {
 	switch (Type)
 	{
-	case EPABGadget::Magnet: return MagnetGadget;
-	case EPABGadget::Glove:  return GloveGadget;
 	case EPABGadget::Lance:  return LanceGadget;
 	default:                 return nullptr;
 	}
@@ -288,26 +251,39 @@ bool APABRider::IsModifierActive() const
 	return bModifierActiveRep;
 }
 
-void APABRider::GetModifierMultipliers(float& OutSpeedMul, float& OutTurnMul) const
+bool APABRider::IsBoosting() const
 {
-	const UPABTuning* T = UPABTuning::Get();
+	if (bDead)
+	{
+		return false;
+	}
+	if (HasAuthority() || IsLocallyControlled())
+	{
+		return BroomMovement && BroomMovement->IsBoosting();
+	}
+	float SpeedMul, TurnMul;
+	bool bBoost = false;
+	if (IsModifierActive())
+	{
+		GetModifierEffect(SpeedMul, TurnMul, bBoost);
+	}
+	return bBoost && !IsMovementFrozen();
+}
+
+float APABRider::GetModifierBlendSpeed() const
+{
+	const UPABGadgetComponent* Gadget = GetActiveGadget();
+	return Gadget ? Gadget->GetModifierBlendSpeed() : 1000.f;
+}
+
+void APABRider::GetModifierEffect(float& OutSpeedMul, float& OutTurnMul, bool& bOutBoost) const
+{
 	OutSpeedMul = 1.f;
 	OutTurnMul = 1.f;
-	switch (GetCurrentGadgetType())
+	bOutBoost = false;
+	if (const UPABGadgetComponent* Gadget = GetActiveGadget())
 	{
-	case EPABGadget::Lance:
-		OutSpeedMul = T->LanceLoweredSpeedMultiplier;
-		OutTurnMul = T->LanceLoweredTurnMultiplier;
-		break;
-	case EPABGadget::Glove:
-		OutSpeedMul = T->GloveChargeSpeedMultiplier;
-		OutTurnMul = 0.9f;
-		break;
-	case EPABGadget::Magnet:
-		OutSpeedMul = T->MagnetPullSpeedMultiplier;
-		break;
-	default:
-		break;
+		Gadget->GetModifierEffect(OutSpeedMul, OutTurnMul, bOutBoost);
 	}
 }
 
@@ -318,14 +294,6 @@ void APABRider::SetThrottle(bool bAccel)
 	if (BroomMovement)
 	{
 		BroomMovement->bWantsAccel = bAccel;
-	}
-}
-
-void APABRider::SetBoost(bool bBoost)
-{
-	if (BroomMovement)
-	{
-		BroomMovement->bWantsBoost = bBoost;
 	}
 }
 
@@ -429,7 +397,6 @@ void APABRider::OnRep_Dead()
 	GetCapsuleComponent()->SetCollisionEnabled(bDead ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
 	if (bDead)
 	{
-		MagnetField->bEmitting = false;
 		BoostFlare->bEmitting = false;
 	}
 	// Re-apply visibility of the right gadget when coming back.
@@ -637,10 +604,7 @@ void APABRider::UpdateVisuals(float DeltaSeconds)
 	if (Current != ShownGadget && !bDead)
 	{
 		ShownGadget = Current;
-		GadgetMagnetRoot->SetVisibility(Current == EPABGadget::Magnet, true);
-		GadgetGloveRoot->SetVisibility(Current == EPABGadget::Glove, true);
 		GadgetLanceRoot->SetVisibility(Current == EPABGadget::Lance, true);
-		MagnetField->SetVisibility(true, true);
 		GadgetBurst->SetVisibility(true, true);
 	}
 
@@ -653,7 +617,7 @@ void APABRider::UpdateVisuals(float DeltaSeconds)
 	const float Speed = GetVelocity().Size2D();
 	const float Bob = FMath::Sin(Time * 3.2f + GetUniqueID()) * 6.f;
 	const float Sink = -OOBAlpha * 70.f + FMath::Sin(Time * 40.f) * OOBAlpha * 6.f;
-	const float Pitch = BroomMovement && BroomMovement->IsBoosting() ? -8.f : -FMath::Clamp(Speed / 1000.f, 0.f, 1.f) * 4.f;
+	const float Pitch = IsBoosting() ? -8.f : -FMath::Clamp(Speed / 1000.f, 0.f, 1.f) * 4.f;
 	VisualRoot->SetRelativeLocationAndRotation(FVector(0, 0, Bob + Sink), FRotator(Pitch, 0.f, Bank));
 
 	// Hit squash
@@ -700,7 +664,7 @@ void APABRider::UpdateVisuals(float DeltaSeconds)
 	// Sparks: brighter with speed, fizzle out of bounds
 	const float SpeedAlpha = FMath::Clamp(Speed / 1000.f, 0.f, 1.f);
 	SparkTrail->SetIntensity(bDead ? 0.f : FMath::Lerp(0.4f, 1.3f, SpeedAlpha) * (1.f - 0.85f * OOBAlpha));
-	const bool bBoostingNow = !bDead && BroomMovement && BroomMovement->IsBoosting();
+	const bool bBoostingNow = IsBoosting();
 	if (bBoostingNow && !bWasBoosting)
 	{
 		PABAudio::Play(this, EPABSfx::Boost, IsLocallyControlled() ? 0.9f : 0.45f);

@@ -55,25 +55,21 @@ void APABPlayerController::ApplyKeyBindings()
 		Mapping->MapKey(BindableActions[i], Key);
 		Used.Add(Key);
 	}
-	// Fixed keys: Escape opens the menu, 1/2/3 try gadgets in the warm-up. P (menu), Up arrow and Left Shift stay
-	// extra keys for the menu, flying and Spark Burst unless the player bound them to something else.
+	// Fixed keys: Escape opens the menu, 1..N try weapons in the warm-up. P (menu) and Up arrow stay
+	// extra keys for the menu and flying unless the player bound them to something else.
 	Mapping->MapKey(MenuAction, EKeys::Escape);
 	if (!Used.Contains(EKeys::P))
 	{
 		Mapping->MapKey(MenuAction, EKeys::P);
 	}
-	const FKey GadgetKeys[3] = { EKeys::One, EKeys::Two, EKeys::Three };
-	for (int32 i = 0; i < 3; ++i)
+	const FKey GadgetKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+	for (int32 i = 0; i < GadgetActions.Num() && i < UE_ARRAY_COUNT(GadgetKeys); ++i)
 	{
 		Mapping->MapKey(GadgetActions[i], GadgetKeys[i]);
 	}
 	if (!Used.Contains(EKeys::Up))
 	{
 		Mapping->MapKey(BindableActions[static_cast<int32>(EPABKeyAction::Fly)], EKeys::Up);
-	}
-	if (!Used.Contains(EKeys::LeftShift))
-	{
-		Mapping->MapKey(BindableActions[static_cast<int32>(EPABKeyAction::SparkBurst)], EKeys::LeftShift);
 	}
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = GetLocalPlayer() ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()) : nullptr)
 	{
@@ -88,30 +84,26 @@ void APABPlayerController::SetupInputComponent()
 	Mapping = NewObject<UInputMappingContext>(this, TEXT("PAB_Mapping"));
 	Actions.Reset();
 	UInputAction* Accel = MakeAction(TEXT("IA_Accelerate"));
-	UInputAction* Boost = MakeAction(TEXT("IA_Boost"));
 	UInputAction* Primary = MakeAction(TEXT("IA_Primary"));
 	UInputAction* Secondary = MakeAction(TEXT("IA_Secondary"));
 	UInputAction* Scores = MakeAction(TEXT("IA_Scores"));
 	UInputAction* Start = MakeAction(TEXT("IA_Start"));
 	UInputAction* Menu = MakeAction(TEXT("IA_Menu"));
-	UInputAction* G1 = MakeAction(TEXT("IA_Gadget1"));
-	UInputAction* G2 = MakeAction(TEXT("IA_Gadget2"));
-	UInputAction* G3 = MakeAction(TEXT("IA_Gadget3"));
 	// Same order as EPABKeyAction.
-	BindableActions = { Accel, Boost, Primary, Secondary, Scores, Start };
+	BindableActions = { Accel, Primary, Secondary, Scores, Start };
 	check(BindableActions.Num() == static_cast<int32>(EPABKeyAction::Count));
 	MenuAction = Menu;
-	GadgetActions[0] = G1;
-	GadgetActions[1] = G2;
-	GadgetActions[2] = G3;
+	GadgetActions.Reset();
+	for (int32 i = 0; i < static_cast<int32>(EPABGadget::MAX); ++i)
+	{
+		GadgetActions.Add(MakeAction(*FString::Printf(TEXT("IA_Gadget%d"), i + 1)));
+	}
 	ApplyKeyBindings();
 
 	if (UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(InputComponent))
 	{
 		EIC->BindAction(Accel, ETriggerEvent::Started, this, &APABPlayerController::OnAccelStarted);
 		EIC->BindAction(Accel, ETriggerEvent::Completed, this, &APABPlayerController::OnAccelCompleted);
-		EIC->BindAction(Boost, ETriggerEvent::Started, this, &APABPlayerController::OnBoostStarted);
-		EIC->BindAction(Boost, ETriggerEvent::Completed, this, &APABPlayerController::OnBoostCompleted);
 		EIC->BindAction(Primary, ETriggerEvent::Started, this, &APABPlayerController::OnPrimaryStarted);
 		EIC->BindAction(Primary, ETriggerEvent::Completed, this, &APABPlayerController::OnPrimaryCompleted);
 		EIC->BindAction(Secondary, ETriggerEvent::Started, this, &APABPlayerController::OnSecondaryStarted);
@@ -120,9 +112,11 @@ void APABPlayerController::SetupInputComponent()
 		EIC->BindAction(Menu, ETriggerEvent::Started, this, &APABPlayerController::OnMenu);
 		EIC->BindAction(Scores, ETriggerEvent::Started, this, &APABPlayerController::OnScoresStarted);
 		EIC->BindAction(Scores, ETriggerEvent::Completed, this, &APABPlayerController::OnScoresCompleted);
-		EIC->BindAction(G1, ETriggerEvent::Started, this, &APABPlayerController::OnGadget1);
-		EIC->BindAction(G2, ETriggerEvent::Started, this, &APABPlayerController::OnGadget2);
-		EIC->BindAction(G3, ETriggerEvent::Started, this, &APABPlayerController::OnGadget3);
+		for (int32 i = 0; i < GadgetActions.Num(); ++i)
+		{
+			const EPABGadget Gadget = static_cast<EPABGadget>(i);
+			EIC->BindActionValueLambda(GadgetActions[i], ETriggerEvent::Started, [this, Gadget](const FInputActionValue&) { ServerSetLobbyGadget(Gadget); });
+		}
 	}
 }
 
@@ -287,7 +281,7 @@ void APABPlayerController::SetMenuOpen(bool bOpen)
 	bMenuOpen = bOpen;
 	if (bOpen)
 	{
-		bAccelHeld = bBoostHeld = false;
+		bAccelHeld = false;
 		OnPrimaryCompleted();
 		OnSecondaryCompleted();
 	}
@@ -306,7 +300,6 @@ void APABPlayerController::PushRiderInputs()
 	if (APABRider* R = GetRider())
 	{
 		R->SetThrottle(bAccelHeld && !bMenuOpen);
-		R->SetBoost(bBoostHeld && !bMenuOpen);
 	}
 }
 

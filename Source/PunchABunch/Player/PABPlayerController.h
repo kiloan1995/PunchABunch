@@ -47,8 +47,6 @@ private:
 
 	void OnAccelStarted() { bAccelHeld = true; }
 	void OnAccelCompleted() { bAccelHeld = false; }
-	void OnBoostStarted() { bBoostHeld = true; }
-	void OnBoostCompleted() { bBoostHeld = false; }
 	void OnPrimaryStarted();
 	void OnPrimaryCompleted();
 	void OnSecondaryStarted();
@@ -57,9 +55,6 @@ private:
 	void OnMenu();
 	void OnScoresStarted() { bScoreboardHeld = true; }
 	void OnScoresCompleted() { bScoreboardHeld = false; }
-	void OnGadget1() { ServerSetLobbyGadget(EPABGadget::Magnet); }
-	void OnGadget2() { ServerSetLobbyGadget(EPABGadget::Glove); }
-	void OnGadget3() { ServerSetLobbyGadget(EPABGadget::Lance); }
 
 	UInputAction* MakeAction(const TCHAR* Name);
 	/** (Re)maps every action to its key: remappable ones from UPABGameUserSettings, the rest fixed. */
@@ -68,7 +63,8 @@ private:
 	/** Remappable actions, indexed by EPABKeyAction. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> BindableActions;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MenuAction;
-	UPROPERTY(Transient) TObjectPtr<UInputAction> GadgetActions[3];
+	/** Lobby warm-up: number keys 1..N pick weapon N-1 (one per EPABGadget). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> GadgetActions;
 	FDelegateHandle KeyBindingsHandle;
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
@@ -76,7 +72,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UPABHUDWidget> HUDWidget;
 
 	bool bAccelHeld = false;
-	bool bBoostHeld = false;
 	bool bPrimaryHeld = false;
 	bool bSecondaryHeld = false;
 	bool bMenuOpen = false;

@@ -7,11 +7,10 @@
 /** Trace channel used to detect whether a rider hovers above solid arena floor. */
 #define ECC_ArenaFloor ECC_GameTraceChannel1
 
+/** The per-round weapons. Add new ones before MAX (see UPABGadgetComponent). */
 UENUM(BlueprintType)
 enum class EPABGadget : uint8
 {
-	Magnet,
-	Glove,
 	Lance,
 	MAX UMETA(Hidden)
 };

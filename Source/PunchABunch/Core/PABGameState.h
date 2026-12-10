@@ -23,7 +23,7 @@ public:
 	/** Server world time when the current phase ends (0 = open ended). */
 	UPROPERTY(Replicated, BlueprintReadOnly) float PhaseEndTime = 0.f;
 	UPROPERTY(Replicated, BlueprintReadOnly) float PlayStartTime = 0.f;
-	UPROPERTY(Replicated, BlueprintReadOnly) EPABGadget CurrentGadget = EPABGadget::Glove;
+	UPROPERTY(Replicated, BlueprintReadOnly) EPABGadget CurrentGadget = EPABGadget::Lance;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 RoundNumber = 0;
 	/** Rounds in this tournament. */
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 TotalRounds = 3;

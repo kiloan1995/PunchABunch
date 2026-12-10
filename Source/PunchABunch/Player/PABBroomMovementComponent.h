@@ -7,7 +7,8 @@
 
 /**
  * Hover-broom movement: hold W to accelerate, release to glide to a stop; the broom turns toward the
- * controller's yaw (set from the mouse cursor) with limited turn rate; holding boost raises the max speed.
+ * controller's yaw (set from the mouse cursor) with limited turn rate; the weapon's modifier (aiming, e.g. the
+ * lowered lance) can change speed and turning and grant the boost, which raises the max speed.
  * Inputs travel in the saved-move compressed flags so everything is client predicted.
  */
 UCLASS()
@@ -24,11 +25,10 @@ public:
 
 	// Input state (set locally on the owning client, replicated via compressed flags).
 	uint8 bWantsAccel : 1;
-	uint8 bWantsBoost : 1;
-	/** Gadget-specific modifier (lance lowered, glove charging, magnet pulling). */
+	/** Weapon modifier held (lance lowered); its effect comes from APABRider::GetModifierEffect. */
 	uint8 bWantsModifier : 1;
 
-	/** True while the boost key is held and the broom is free to move (derived from input each tick). */
+	/** True while the held modifier grants the boost and the broom is free to move (derived from input each tick). */
 	bool IsBoosting() const { return bBoostActive; }
 	void ResetBroomState();
 
@@ -44,6 +44,8 @@ protected:
 
 private:
 	bool bBoostActive = false;
+	/** 0..1: how far the modifier effect has blended in (follows bWantsModifier at the weapon's blend speed). */
+	float ModifierAlpha = 0.f;
 };
 
 class FSavedMove_PABBroom : public FSavedMove_Character
@@ -52,7 +54,6 @@ public:
 	typedef FSavedMove_Character Super;
 
 	uint8 bSavedAccel : 1;
-	uint8 bSavedBoost : 1;
 	uint8 bSavedModifier : 1;
 
 	virtual void Clear() override;

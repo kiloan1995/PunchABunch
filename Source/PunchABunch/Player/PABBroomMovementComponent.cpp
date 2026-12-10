@@ -9,7 +9,6 @@
 UPABBroomMovementComponent::UPABBroomMovementComponent()
 {
 	bWantsAccel = false;
-	bWantsBoost = false;
 	bWantsModifier = false;
 
 	GravityScale = 0.f;
@@ -24,8 +23,9 @@ UPABBroomMovementComponent::UPABBroomMovementComponent()
 
 void UPABBroomMovementComponent::ResetBroomState()
 {
-	bWantsAccel = bWantsBoost = bWantsModifier = false;
+	bWantsAccel = bWantsModifier = false;
 	bBoostActive = false;
+	ModifierAlpha = 0.f;
 	Velocity = FVector::ZeroVector;
 }
 
@@ -44,7 +44,6 @@ void UPABBroomMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 {
 	Super::UpdateFromCompressedFlags(Flags);
 	bWantsAccel = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
-	bWantsBoost = (Flags & FSavedMove_Character::FLAG_Custom_2) != 0;
 	bWantsModifier = (Flags & FSavedMove_Character::FLAG_Custom_3) != 0;
 }
 
@@ -76,19 +75,31 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	const float Accel = T->Acceleration * MatchSpeed;
 	const float Decel = T->Deceleration * MatchSpeed;
 
+	// --- Weapon modifier (lowered lance): its speed/turn effect and boost blend in and out with ModifierAlpha ---
 	float SpeedMul = 1.f;
 	float TurnMul = 1.f;
-	if (bWantsModifier && Rider)
+	bool bModifierBoost = false;
+	if (Rider)
 	{
-		Rider->GetModifierMultipliers(SpeedMul, TurnMul);
+		const bool bModifierOn = bWantsModifier && !bFrozen;
+		ModifierAlpha = FMath::FInterpTo(ModifierAlpha, bModifierOn ? 1.f : 0.f, DeltaTime, Rider->GetModifierBlendSpeed());
+		if (ModifierAlpha > KINDA_SMALL_NUMBER)
+		{
+			Rider->GetModifierEffect(SpeedMul, TurnMul, bModifierBoost);
+		}
 	}
-
-	// --- Boost: held, constant max-speed multiplier ---
-	bBoostActive = bWantsBoost && !bFrozen;
-	if (bBoostActive)
+	else
+	{
+		ModifierAlpha = 0.f;
+	}
+	if (bModifierBoost)
 	{
 		SpeedMul *= T->BoostSpeedMultiplier;
 	}
+	SpeedMul = FMath::Lerp(1.f, SpeedMul, ModifierAlpha);
+	TurnMul = FMath::Lerp(1.f, TurnMul, ModifierAlpha);
+	// Flare and sound follow the held input, like the lance starting to drop.
+	bBoostActive = bModifierBoost && bWantsModifier && !bFrozen;
 
 	FRotator Rot = UpdatedComponent->GetComponentRotation();
 	Rot.Pitch = 0.f;
@@ -115,6 +126,8 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	float Lateral = FVector::DotProduct(Vel2D, Right);
 
 	const float MaxS = BaseMaxSpeed * SpeedMul;
+	// Aiming with a boosting weapon drives the broom like holding W, for as long as it is held.
+	const bool bThrottle = bWantsAccel || bBoostActive;
 	if (bFrozen)
 	{
 		Forward = 0.f;
@@ -127,7 +140,7 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 		{
 			// Knocked backwards: the backward drift fades out.
 			Forward = FMath::FInterpTo(Forward, 0.f, DeltaTime, T->SpeedRecovery);
-			if (bWantsAccel)
+			if (bThrottle)
 			{
 				Forward += Accel * DeltaTime;
 			}
@@ -136,12 +149,12 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 		{
 			// Above max (knockback, boost or speed modifier released): bleed off, faster without throttle.
 			Forward = FMath::FInterpTo(Forward, MaxS, DeltaTime, 2.5f);
-			if (!bWantsAccel)
+			if (!bThrottle)
 			{
 				Forward = FMath::Max(0.f, Forward - Decel * DeltaTime);
 			}
 		}
-		else if (bWantsAccel)
+		else if (bThrottle)
 		{
 			Forward = FMath::Min(MaxS, Forward + Accel * DeltaTime);
 		}
@@ -191,14 +204,13 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 void FSavedMove_PABBroom::Clear()
 {
 	Super::Clear();
-	bSavedAccel = bSavedBoost = bSavedModifier = false;
+	bSavedAccel = bSavedModifier = false;
 }
 
 uint8 FSavedMove_PABBroom::GetCompressedFlags() const
 {
 	uint8 Result = Super::GetCompressedFlags();
 	if (bSavedAccel) { Result |= FLAG_Custom_0; }
-	if (bSavedBoost) { Result |= FLAG_Custom_2; }
 	if (bSavedModifier) { Result |= FLAG_Custom_3; }
 	return Result;
 }
@@ -206,8 +218,7 @@ uint8 FSavedMove_PABBroom::GetCompressedFlags() const
 bool FSavedMove_PABBroom::CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const
 {
 	const FSavedMove_PABBroom* Other = static_cast<const FSavedMove_PABBroom*>(NewMove.Get());
-	if (bSavedAccel != Other->bSavedAccel ||
-		bSavedBoost != Other->bSavedBoost || bSavedModifier != Other->bSavedModifier)
+	if (bSavedAccel != Other->bSavedAccel || bSavedModifier != Other->bSavedModifier)
 	{
 		return false;
 	}
@@ -225,7 +236,6 @@ void FSavedMove_PABBroom::SetMoveFor(ACharacter* C, float InDeltaTime, FVector c
 	if (const UPABBroomMovementComponent* Move = Cast<UPABBroomMovementComponent>(C->GetCharacterMovement()))
 	{
 		bSavedAccel = Move->bWantsAccel;
-		bSavedBoost = Move->bWantsBoost;
 		bSavedModifier = Move->bWantsModifier;
 	}
 }

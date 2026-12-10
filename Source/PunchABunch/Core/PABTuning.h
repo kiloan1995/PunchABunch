@@ -35,8 +35,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float BounceRestitution = 0.6f;
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float BumpImpulse = 650.f;
 
-	/** Max-speed multiplier while the boost key is held. */
-	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostSpeedMultiplier = 1.25f;
+	/** Max-speed multiplier while the weapon grants the boost (lance lowered). */
+	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostSpeedMultiplier = 1.15f;
 
 	// ---------- Rules ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") int32 LivesPerRound = 3;
@@ -67,35 +67,13 @@ public:
 		return Place >= 1 && PlacementPoints.IsValidIndex(Place - 1) ? PlacementPoints[Place - 1] : 0;
 	}
 
-	// ---------- Magnet ----------
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetRange = 1500.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetConeHalfAngle = 40.f;
-	/** Impulse applied every 0.1s while pulling. */
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetPullPulse = 140.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetPushImpulse = 1700.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetManaMax = 100.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetPullCostPerSec = 35.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetPushCost = 40.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetManaRegen = 20.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Magnet") float MagnetPullSpeedMultiplier = 0.8f;
-
-	// ---------- Glove ----------
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveJabRange = 420.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveJabImpulse = 1300.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveJabCooldown = 0.6f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveHaymakerRange = 700.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveHaymakerImpulse = 3300.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveMaxChargeTime = 1.2f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveHaymakerCooldown = 1.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveConeHalfAngle = 35.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Glove") float GloveChargeSpeedMultiplier = 0.65f;
-
 	// ---------- Lance ----------
-	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceTipDistance = 280.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceTipDistanceLowered = 330.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceTipRadius = 45.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLoweredSpeedMultiplier = 1.35f;
+	/** Turn-rate multiplier while the lance is lowered (it also grants the boost). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLoweredTurnMultiplier = 0.5f;
+	/** FInterpTo speed of lowering/raising the lance; the boost and slower steering blend in at the same rate. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLowerSpeed = 12.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceThrustImpulse = 900.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceThrustCooldown = 1.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceClashImpulse = 1600.f;

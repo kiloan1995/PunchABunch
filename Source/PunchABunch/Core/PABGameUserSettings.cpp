@@ -76,7 +76,6 @@ FKey UPABGameUserSettings::GetDefaultKey(EPABKeyAction Action)
 	switch (Action)
 	{
 	case EPABKeyAction::Fly:        return EKeys::W;
-	case EPABKeyAction::SparkBurst: return EKeys::SpaceBar;
 	case EPABKeyAction::Gadget:     return EKeys::LeftMouseButton;
 	case EPABKeyAction::GadgetAlt:  return EKeys::RightMouseButton;
 	case EPABKeyAction::Scoreboard: return EKeys::Tab;

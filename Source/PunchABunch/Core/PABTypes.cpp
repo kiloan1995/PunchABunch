@@ -32,8 +32,6 @@ namespace PAB
 	{
 		switch (Gadget)
 		{
-		case EPABGadget::Magnet: return TEXT("Lodestone Charm");
-		case EPABGadget::Glove:  return TEXT("Bonk Glove");
 		case EPABGadget::Lance:  return TEXT("Unicorn Lance");
 		default:                 return TEXT("?");
 		}
@@ -43,9 +41,7 @@ namespace PAB
 	{
 		switch (Gadget)
 		{
-		case EPABGadget::Magnet: return TEXT("LMB hold: Pull    RMB: Push wave");
-		case EPABGadget::Glove:  return TEXT("LMB: Jab    RMB hold: Charge haymaker");
-		case EPABGadget::Lance:  return TEXT("LMB: Thrust    RMB hold: Lower lance (fast, stiff)");
+		case EPABGadget::Lance:  return TEXT("RMB hold: Lower lance (boost, slow steering)    LMB while lowered: Thrust");
 		default:                 return FString();
 		}
 	}

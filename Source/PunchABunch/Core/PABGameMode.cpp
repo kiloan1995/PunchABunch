@@ -93,7 +93,7 @@ void APABGameMode::BeginPlay()
 	}
 	else
 	{
-		GS->CurrentGadget = GI ? GI->LobbyGadget : EPABGadget::Glove;
+		GS->CurrentGadget = GI ? GI->LobbyGadget : EPABGadget::Lance;
 		SetPhase(EPABPhase::Lobby, 0.f);
 	}
 

@@ -85,8 +85,8 @@ void UPABHUDWidget::UpdateControlsHelp()
 {
 	if (ControlsHelp)
 	{
-		ControlsHelp->SetText(FText::FromString(FString::Printf(TEXT("Hold %s to fly  -  Mouse steer  -  %s boost  -  %s scores  -  Esc menu"),
-			*KeyName(EPABKeyAction::Fly), *KeyName(EPABKeyAction::SparkBurst), *KeyName(EPABKeyAction::Scoreboard))));
+		ControlsHelp->SetText(FText::FromString(FString::Printf(TEXT("Hold %s to fly  -  Mouse steer  -  Hold %s to lower lance & boost  -  %s scores  -  Esc menu"),
+			*KeyName(EPABKeyAction::Fly), *KeyName(EPABKeyAction::GadgetAlt), *KeyName(EPABKeyAction::Scoreboard))));
 	}
 }
 
@@ -201,7 +201,7 @@ void UPABHUDWidget::UpdateScoreboard(bool bVisible)
 		};
 		if (const APABPlayerState* P = Best([](const APABPlayerState* S) { return S->Bonks; }))
 		{
-			Awards += FString::Printf(TEXT("Busiest Glove: %s (%d bonks)\n"), *P->GetPlayerName(), P->Bonks);
+			Awards += FString::Printf(TEXT("Most Bonks: %s (%d bonks)\n"), *P->GetPlayerName(), P->Bonks);
 		}
 		if (const APABPlayerState* P = Best([](const APABPlayerState* S) { return S->Kills; }))
 		{
@@ -291,7 +291,8 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	{
 		const bool bHost = MyPS && MyPS->bIsHost;
 		SetBanner(GS->ArenaName,
-			bHost ? FString::Printf(TEXT("Lobby - %d wizard(s). Press %s to start the match.  Keys 1/2/3 try gadgets."), Players.Num(), *KeyName(EPABKeyAction::StartMatch).ToUpper())
+			bHost ? FString::Printf(TEXT("Lobby - %d wizard(s). Press %s to start the match.%s"), Players.Num(), *KeyName(EPABKeyAction::StartMatch).ToUpper(),
+				static_cast<int32>(EPABGadget::MAX) > 1 ? *FString::Printf(TEXT("  Keys 1-%d try weapons."), static_cast<int32>(EPABGadget::MAX)) : TEXT(""))
 			      : FString::Printf(TEXT("Lobby - %d wizard(s). Warm up while the host starts the match!"), Players.Num()),
 			BannerColor);
 		break;
