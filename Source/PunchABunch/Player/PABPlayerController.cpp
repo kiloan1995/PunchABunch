@@ -55,9 +55,13 @@ void APABPlayerController::ApplyKeyBindings()
 		Mapping->MapKey(BindableActions[i], Key);
 		Used.Add(Key);
 	}
-	// Fixed keys: Escape opens the menu, 1/2/3 try gadgets in the warm-up. Up arrow and Left Shift stay extra
-	// keys for flying and Spark Burst unless the player bound them to something else.
+	// Fixed keys: Escape opens the menu, 1/2/3 try gadgets in the warm-up. P (menu), Up arrow and Left Shift stay
+	// extra keys for the menu, flying and Spark Burst unless the player bound them to something else.
 	Mapping->MapKey(MenuAction, EKeys::Escape);
+	if (!Used.Contains(EKeys::P))
+	{
+		Mapping->MapKey(MenuAction, EKeys::P);
+	}
 	const FKey GadgetKeys[3] = { EKeys::One, EKeys::Two, EKeys::Three };
 	for (int32 i = 0; i < 3; ++i)
 	{

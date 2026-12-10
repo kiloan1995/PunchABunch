@@ -11,7 +11,6 @@
 #include "EngineUtils.h"
 #include "FX/PABMusic.h"
 #include "Net/UnrealNetwork.h"
-#include "SocketSubsystem.h"
 #include "UI/PABLobbyWidget.h"
 
 // ============================================================================ Game mode
@@ -57,17 +56,6 @@ void APABLobbyGameMode::BeginPlay()
 		GI->bFromLobby = false;
 		GI->RoundIndex = 0;
 		GS->Settings = GI->MatchSettings;
-	}
-
-	// Show the host's LAN address so friends can join by IP.
-	if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
-	{
-		bool bCanBindAll = false;
-		const TSharedRef<FInternetAddr> Addr = Sockets->GetLocalHostAddr(*GLog, bCanBindAll);
-		if (Addr->IsValid())
-		{
-			GS->HostAddress = Addr->ToString(false);
-		}
 	}
 }
 
@@ -231,7 +219,6 @@ void APABLobbyGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APABLobbyGameState, Settings);
-	DOREPLIFETIME(APABLobbyGameState, HostAddress);
 	DOREPLIFETIME(APABLobbyGameState, bStarting);
 }
 

@@ -14,7 +14,7 @@ class UWidgetSwitcher;
 
 /**
  * Main menu (WBP_PAB_MainMenu). MainColumn holds the title and the main buttons; Pages holds the
- * centred pages: 0 = nothing (main page), 1 = Play (host, LAN browser, join by IP), 2 = Options.
+ * centred pages: 0 = nothing (main page), 1 = Play (host, LAN browser), 2 = Options.
  * DialogLayer shows UPABGameInstance's info dialog over everything.
  */
 UCLASS(Abstract)
@@ -39,9 +39,7 @@ protected:
 
 	// Play page
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UEditableTextBox> NameBox;
-	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UEditableTextBox> AddressBox;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UPABButton> HostButton;
-	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UPABButton> JoinButton;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UPABButton> BackButton;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UPABButton> RefreshButton;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Main Menu", meta = (BindWidget)) TObjectPtr<UPanelWidget> ServerList;

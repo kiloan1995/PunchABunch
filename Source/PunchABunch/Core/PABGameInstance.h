@@ -73,7 +73,6 @@ public:
 	void HostGame();
 	void RefreshServers();
 	void JoinServer(int32 Index);
-	void JoinByAddress(const FString& Address);
 	void LeaveToMenu();
 
 	/**
@@ -91,6 +90,8 @@ private:
 	void OnCreateSessionComplete(FName SessionName, bool bSuccess);
 	void OnFindSessionsComplete(bool bSuccess);
 	void OnJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
+	/** Travels to a joined session's resolved connect string. */
+	void TravelToSession(const FString& Url);
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
 	/** Turns a version rejection from the host into the info dialog. True if Error was one. */

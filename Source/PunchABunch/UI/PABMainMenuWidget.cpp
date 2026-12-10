@@ -30,11 +30,6 @@ void UPABMainMenuWidget::NativeOnInitialized()
 		CommitName();
 		if (UPABGameInstance* G = GetGI()) { G->HostGame(); }
 	});
-	JoinButton->OnClickedNative.AddWeakLambda(this, [this]()
-	{
-		CommitName();
-		if (UPABGameInstance* G = GetGI()) { G->JoinByAddress(AddressBox->GetText().ToString().TrimStartAndEnd()); }
-	});
 	BackButton->OnClickedNative.AddWeakLambda(this, [this]()
 	{
 		CommitName();

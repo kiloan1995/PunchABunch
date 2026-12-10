@@ -52,7 +52,6 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(Replicated) FPABMatchSettings Settings;
-	UPROPERTY(Replicated) FString HostAddress;
 	UPROPERTY(Replicated) bool bStarting = false;
 };
 

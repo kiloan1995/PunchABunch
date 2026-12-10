@@ -328,7 +328,7 @@ void UPABGameInstance::OnFindSessionsComplete(bool bSuccess)
 	}
 	StatusText = FoundServers.Num() > 0
 		? FString::Printf(TEXT("Found %d game(s)."), FoundServers.Num())
-		: TEXT("No games found. Ask a friend to host, or join by IP.");
+		: TEXT("No games found. Ask a friend to host.");
 	OnServerListChanged.Broadcast();
 }
 
@@ -373,20 +373,20 @@ void UPABGameInstance::OnJoinSessionComplete(FName SessionName, EOnJoinSessionCo
 		OnServerListChanged.Broadcast();
 		return;
 	}
-	JoinByAddress(Url);
+	TravelToSession(Url);
 }
 
-void UPABGameInstance::JoinByAddress(const FString& Address)
+void UPABGameInstance::TravelToSession(const FString& Url)
 {
-	if (Address.IsEmpty())
+	if (Url.IsEmpty())
 	{
 		return;
 	}
 	if (APlayerController* PC = GetFirstLocalPlayerController())
 	{
-		StatusText = FString::Printf(TEXT("Connecting to %s..."), *Address);
+		StatusText = TEXT("Connecting...");
 		// The host checks this in PreLogin (CheckJoinVersion).
-		PC->ClientTravel(FString::Printf(TEXT("%s?%s=%s"), *Address, VersionOption, *GetGameVersion()), TRAVEL_Absolute);
+		PC->ClientTravel(FString::Printf(TEXT("%s?%s=%s"), *Url, VersionOption, *GetGameVersion()), TRAVEL_Absolute);
 	}
 }
 
