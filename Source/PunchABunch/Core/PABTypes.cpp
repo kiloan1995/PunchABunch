@@ -41,7 +41,7 @@ namespace PAB
 	{
 		switch (Gadget)
 		{
-		case EPABGadget::Lance:  return TEXT("RMB hold: Lower lance (boost, slow steering)    LMB while lowered: Thrust");
+		case EPABGadget::Lance:  return TEXT("RMB hold: Lower lance (boost, slow steering)");
 		default:                 return FString();
 		}
 	}

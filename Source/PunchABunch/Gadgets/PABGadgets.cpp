@@ -112,12 +112,6 @@ void UPABGadgetComponent::BroadcastFX(uint8 Code, float Value)
 
 // ============================================================================ Lance
 
-void UPABGadget_Lance::ResetGadget()
-{
-	Super::ResetGadget();
-	CooldownUntil = 0.f;
-}
-
 void UPABGadget_Lance::GetModifierEffect(float& OutSpeedMul, float& OutTurnMul, bool& bOutBoost) const
 {
 	OutTurnMul = UPABTuning::Get()->LanceLoweredTurnMultiplier;
@@ -141,24 +135,10 @@ FVector UPABGadget_Lance::GetTipLocation() const
 	return Me->GetActorLocation() + Me->GetActorForwardVector().GetSafeNormal2D() * UPABTuning::Get()->LanceTipDistanceLowered;
 }
 
-void UPABGadget_Lance::ServerHandleInput(bool bPrimary, bool bPressed)
-{
-	const UPABTuning* T = UPABTuning::Get();
-	APABRider* Me = GetRider();
-	if (!Me || !bPrimary || !bPressed || Now() < CooldownUntil || !IsLowered())
-	{
-		return;
-	}
-	CooldownUntil = Now() + T->LanceThrustCooldown;
-	Me->ApplyKnockback(Me->GetActorForwardVector().GetSafeNormal2D() * T->LanceThrustImpulse, nullptr);
-	BroadcastFX(0);
-}
-
 void UPABGadget_Lance::ServerTickGadget(float DeltaTime)
 {
 	const UPABTuning* T = UPABTuning::Get();
 	APABRider* Me = GetRider();
-	Meter = T->LanceThrustCooldown > 0.f ? 1.f - FMath::Clamp((CooldownUntil - Now()) / T->LanceThrustCooldown, 0.f, 1.f) : 1.f;
 	bActiveState = IsLowered();
 	if (!Me || Me->IsMovementFrozen() || !bActiveState)
 	{
@@ -249,16 +229,9 @@ void UPABGadget_Lance::PlayFX(uint8 Code, float Value)
 	{
 		return;
 	}
-	PABAudio::Play(this, Code == 1 ? EPABSfx::Clash : EPABSfx::Thrust);
 	if (Code == 1)
 	{
+		PABAudio::Play(this, EPABSfx::Clash);
 		APABBurstActor::Spawn(GetWorld(), Me->LanceTip->GetComponentLocation(), { FLinearColor(1.f, 1.f, 1.f), FLinearColor(1.f, 0.4f, 0.9f) }, 14, 700.f, 16.f, 0.4f, 0.f);
-	}
-	else
-	{
-		Me->GadgetBurst->SetColor(FLinearColor(1.f, 0.5f, 0.9f), 8.f);
-		Me->GadgetBurst->Velocity = FVector(-500, 0, 0);
-		Me->GadgetBurst->VelocitySpread = 200.f;
-		Me->GadgetBurst->Burst(16, 150.f);
 	}
 }

@@ -57,7 +57,7 @@ protected:
 
 /**
  * Unicorn Lance: carried upright (harmless). RMB hold lowers it: the tip becomes lethal, the broom boosts and
- * steers slower, all blending in as the lance drops. LMB thrusts forward, only while lowered.
+ * steers slower, all blending in as the lance drops. LMB does nothing.
  */
 UCLASS()
 class PUNCHABUNCH_API UPABGadget_Lance : public UPABGadgetComponent
@@ -68,17 +68,14 @@ public:
 	virtual bool IsModifierInput(bool bPrimary) const override { return !bPrimary; }
 	virtual void GetModifierEffect(float& OutSpeedMul, float& OutTurnMul, bool& bOutBoost) const override;
 	virtual float GetModifierBlendSpeed() const override;
-	virtual void ServerHandleInput(bool bPrimary, bool bPressed) override;
 	virtual void ServerTickGadget(float DeltaTime) override;
 	virtual void VisualTick(float DeltaTime) override;
 	virtual void PlayFX(uint8 Code, float Value) override;
-	virtual void ResetGadget() override;
 
 	/** Only a lowered lance can kill or clash. */
 	bool IsLowered() const;
 	FVector GetTipLocation() const;
 private:
-	float CooldownUntil = 0.f;
 	float LowerAlpha = 0.f;
 	float ClashCooldownUntil = 0.f;
 };

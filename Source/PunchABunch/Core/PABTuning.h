@@ -19,7 +19,7 @@ public:
 	// ---------- Movement ----------
 	/** Absolute Z the riders hover at (arena floor top is Z = 0). */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float HoverHeight = 130.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Movement") float MaxSpeed = 1050.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Movement") float MaxSpeed = 945.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Acceleration = 900.f;
 	/** Automatic braking when W is released. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Deceleration = 900.f;
@@ -37,6 +37,8 @@ public:
 
 	/** Max-speed multiplier while the weapon grants the boost (lance lowered). */
 	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostSpeedMultiplier = 1.15f;
+	/** Acceleration multiplier while the weapon grants the boost (lance lowered). */
+	UPROPERTY(Config, EditAnywhere, Category = "Boost") float BoostAccelMultiplier = 1.1f;
 
 	// ---------- Rules ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") int32 LivesPerRound = 3;
@@ -74,8 +76,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLoweredTurnMultiplier = 0.5f;
 	/** FInterpTo speed of lowering/raising the lance; the boost and slower steering blend in at the same rate. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLowerSpeed = 12.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceThrustImpulse = 900.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceThrustCooldown = 1.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceClashImpulse = 1600.f;
 
 	// ---------- Hazards ----------

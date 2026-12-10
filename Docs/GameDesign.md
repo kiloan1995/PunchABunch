@@ -19,7 +19,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 |---|---|---|
 | **Lodestone Charm** (magnet) | Hold to pull enemies in a cone toward you. You fly slower while pulling. | Push wave. Both use the same mana bar. |
 | **Bonk Glove** (glove on a spring) | Quick jab | Hold to charge a long-reaching haymaker. You fly slower while charging. |
-| **Unicorn Lance** | Thrust (a short forward lunge) | Hold to lower the lance: +35% speed, −50% steering. **The tip is lethal.** Two tips meeting clash and bounce both riders. |
+| **Unicorn Lance** | — | Hold to lower the lance: +35% speed, −50% steering. **The tip is lethal.** Two tips meeting clash and bounce both riders. |
 
 ## Rules
 - **Mode: Last Man Standing tournament** of **3 rounds**. The most tournament points after the last round makes you the Grand Broom Champion.

@@ -72,12 +72,13 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	const APABGameState* GS = GetWorld() ? GetWorld()->GetGameState<APABGameState>() : nullptr;
 	const float MatchSpeed = GS ? FMath::Max(0.1f, GS->SpeedMultiplier) : 1.f;
 	const float BaseMaxSpeed = T->MaxSpeed * MatchSpeed;
-	const float Accel = T->Acceleration * MatchSpeed;
+	float Accel = T->Acceleration * MatchSpeed;
 	const float Decel = T->Deceleration * MatchSpeed;
 
 	// --- Weapon modifier (lowered lance): its speed/turn effect and boost blend in and out with ModifierAlpha ---
 	float SpeedMul = 1.f;
 	float TurnMul = 1.f;
+	float AccelMul = 1.f;
 	bool bModifierBoost = false;
 	if (Rider)
 	{
@@ -95,9 +96,11 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	if (bModifierBoost)
 	{
 		SpeedMul *= T->BoostSpeedMultiplier;
+		AccelMul = T->BoostAccelMultiplier;
 	}
 	SpeedMul = FMath::Lerp(1.f, SpeedMul, ModifierAlpha);
 	TurnMul = FMath::Lerp(1.f, TurnMul, ModifierAlpha);
+	Accel *= FMath::Lerp(1.f, AccelMul, ModifierAlpha);
 	// Flare and sound follow the held input, like the lance starting to drop.
 	bBoostActive = bModifierBoost && bWantsModifier && !bFrozen;
 
@@ -126,8 +129,8 @@ void UPABBroomMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 	float Lateral = FVector::DotProduct(Vel2D, Right);
 
 	const float MaxS = BaseMaxSpeed * SpeedMul;
-	// Aiming with a boosting weapon drives the broom like holding W, for as long as it is held.
-	const bool bThrottle = bWantsAccel || bBoostActive;
+	// Only W drives the broom; the weapon modifier just scales max speed, acceleration and turn rate.
+	const bool bThrottle = bWantsAccel;
 	if (bFrozen)
 	{
 		Forward = 0.f;
