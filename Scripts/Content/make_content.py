@@ -3,7 +3,7 @@ Punch A Bunch - content bootstrap.
 
 Creates the blockout materials and maps that the C++ gameplay expects:
   /Game/PAB/Materials/M_PABToon, M_PABGlow, M_PABOutlinePP
-  /Game/PAB/Maps/L_MainMenu, L_Greenhouse (day), L_Clocktower (night), L_Transition
+  /Game/PAB/Maps/L_MainMenu, L_Clocktower (night), L_Transition
 
 Run headless (after compiling the editor target):
   UnrealEditor-Cmd.exe PunchABunch.uproject -run=pythonscript -script="<abs path>/make_content.py"
@@ -340,18 +340,6 @@ def face_center_yaw(x, y):
     return math.degrees(math.atan2(-y, -x))
 
 
-def build_greenhouse():
-    new_map("L_Greenhouse")
-    setup_lighting(night=False)
-    spawn_island("Sunflower Greenhouse", unreal.PABArenaTheme.GREENHOUSE)
-    spawn_player_starts()
-    spawn(pab_class("PABBramble"), (-650, -380, HOVER_Z), label="Bramble_A")
-    spawn(pab_class("PABBramble"), (720, 420, HOVER_Z), label="Bramble_B")
-    spawn(pab_class("PABToadstool"), (-250, 520, HOVER_Z), label="Toadstool_A")
-    spawn(pab_class("PABToadstool"), (330, -560, HOVER_Z), label="Toadstool_B")
-    level_sub.save_current_level()
-
-
 def build_clocktower():
     new_map("L_Clocktower")
     setup_lighting(night=True)
@@ -420,7 +408,6 @@ def build_if_needed(name, fn):
 
 
 BARREL_SPOTS = {
-    "L_Greenhouse": [(-1250, 330), (1300, 300), (60, -300)],
     "L_Clocktower": [(-300, -520), (320, 520), (950, -300)],
 }
 
@@ -446,11 +433,9 @@ def main():
     make_glow()
     make_outline()
     build_if_needed("L_Transition", build_transition)
-    build_if_needed("L_Greenhouse", build_greenhouse)
     build_if_needed("L_Clocktower", build_clocktower)
     build_if_needed("L_MainMenu", build_menu)
     build_if_needed("L_Lobby", build_lobby)
-    add_barrels_if_missing("L_Greenhouse")
     add_barrels_if_missing("L_Clocktower")
     log("content done")
 

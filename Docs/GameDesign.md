@@ -34,14 +34,15 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - Kill credit goes to whoever bonked you in the last 4 s. End-of-match awards are Busiest Glove, Menace of the Skies and Clumsiest Broom.
 
 ## Arenas
-1. **Sunflower Greenhouse (day):** a grassy hex-tile island with flower beds, a glass gazebo, lamp posts, pumpkins and floating islets.
-   - **Prickly Brambles:** they bounce you back, and the 3rd prick in one life pops you. The berries glow angrier when they hit someone.
-   - **Bouncy Toadstools:** they fling you away hard. Use them to combo enemies into brambles or off the edge.
-2. **Moonlit Clocktower (night):** slate tiles, a glowing clock tower, lanterns, braziers with flickering fire, ember chimneys, fireflies, the moon and stars.
+1. **Moonlit Clocktower (night):** slate tiles, a glowing clock tower, lanterns, braziers with flickering fire, ember chimneys, fireflies, the moon and stars.
    - **4 Portals:** a fixed cycle A→B→C→D→A. You keep your speed and leave along the exit arrow. The floating orb shows the color of the destination portal.
    - **Roof holes:** gaps with glowing rims that count as out of bounds.
+2. **Forgotten Oasis (dusk)** (`L_FloatingDesert`): a red-rock mesa floating in pink haze, with a small lake, a creek that pours off the edge as a waterfall, a ruined colonnade, a domed temple with braziers and statues, and palms.
+   - Terrain: `Scripts/Content/build_desert_island.py`. Dressing and lighting: `dress_desert_island.py`. Arena setup (floor, flown-over props, spawns): `setup_floating_desert_arena.py`. Rerun the arena setup after the dressing or any prop move.
+   - The whole top counts as arena, lake and creek included (riders hover over the water). Temples, columns, statues, palm trunks and big rocks are obstacles; rubble, low rocks and the creek bridge are flown over.
+- The *Prickly Brambles* and *Bouncy Toadstools* (from the removed Sunflower Greenhouse) only appear on the main-menu backdrop now.
 
-### Burning barrels (both arenas)
+### Burning barrels (Moonlit Clocktower)
 - **A physics prop.** It stands upright until something bumps it, then slides, tips over and rolls.
   - Riders bowl it along when they fly into it.
   - The Lodestone pull drags it closer, and the push or a punch knocks it away.
@@ -118,7 +119,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
   - Guests press *I'm ready!*. The host's *Start* button unlocks once every guest is ready.
 - **Match:** the arenas use the lobby's rules. When the match ends, everyone returns to the lobby.
 - **In game:** Esc opens the pause menu (Resume / Options / Leave).
-- **Shortcut for testing:** opening an arena map directly (for example PIE in `L_Greenhouse`) still gives the in-arena warm-up lobby, where you press Enter to start.
+- **Shortcut for testing:** opening an arena map directly (for example PIE in `L_Clocktower`) still gives the in-arena warm-up lobby, where you press Enter to start.
 
 ## Audio
 - `Scripts/Content/make_audio.py` synthesizes the placeholder sound effects and three music loops (`MUS_Menu`, `MUS_Battle`, `MUS_Quick`) and imports them into `/Game/PAB/Audio`. Set `PAB_AUDIO_ONLY=MUS_Quick` (comma-separated names) to import only some of them.

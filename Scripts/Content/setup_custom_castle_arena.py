@@ -267,10 +267,13 @@ def run():
         len(verts), len(tris), len(ground), min(radii), max(radii), top_max, len(cracks)))
     floor = place_floor(build_floor_mesh(verts, ground))
     obstacles = apply_collision_rules(world, terrain, floor)
-    place_spawns(ring, cracks, obstacles)
+    place_spawns(ring, cracks, obstacles + EXTRA_OBSTACLES)
     if not unreal.EditorLoadingAndSavingUtils.save_map(world, MAP_PATH):
         raise RuntimeError("could not save " + MAP_PATH)
     log("saved " + MAP_PATH)
 
 
-run()
+EXTRA_OBSTACLES = []     # (label, centre, half extents) kept clear of spawns, e.g. water; set by other maps' setups
+
+if not globals().get("NO_RUN"):   # exec with NO_RUN=True to reuse the functions for another map (see setup_floating_desert_arena.py)
+    run()
