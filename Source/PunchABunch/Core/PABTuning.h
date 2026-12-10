@@ -24,9 +24,9 @@ public:
 	/** Automatic braking when W is released. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Deceleration = 900.f;
 	/** Turn rate (deg/s) when standing still. */
-	UPROPERTY(Config, EditAnywhere, Category = "Movement") float TurnRateSlow = 260.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Movement") float TurnRateSlow = 390.f;
 	/** Turn rate (deg/s) at maximum speed. */
-	UPROPERTY(Config, EditAnywhere, Category = "Movement") float TurnRateFast = 130.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Movement") float TurnRateFast = 195.f;
 	/** How fast sideways drift (and knockback) bleeds off. */
 	UPROPERTY(Config, EditAnywhere, Category = "Movement") float Grip = 3.f;
 	/** How fast backward drift (e.g. after being knocked backwards) fades out. */
@@ -73,7 +73,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceTipDistanceLowered = 330.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceTipRadius = 45.f;
 	/** Turn-rate multiplier while the lance is lowered (it also grants the boost). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLoweredTurnMultiplier = 0.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLoweredTurnMultiplier = 0.75f;
 	/** FInterpTo speed of lowering/raising the lance; the boost and slower steering blend in at the same rate. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceLowerSpeed = 12.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lance") float LanceClashImpulse = 1600.f;

@@ -19,7 +19,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 |---|---|---|
 | **Lodestone Charm** (magnet) | Hold to pull enemies in a cone toward you. You fly slower while pulling. | Push wave. Both use the same mana bar. |
 | **Bonk Glove** (glove on a spring) | Quick jab | Hold to charge a long-reaching haymaker. You fly slower while charging. |
-| **Unicorn Lance** | — | Hold to lower the lance: +35% speed, −50% steering. **The tip is lethal.** Two tips meeting clash and bounce both riders. |
+| **Unicorn Lance** | — | Hold to lower the lance: +35% speed, −25% steering. **The tip is lethal.** Two tips meeting clash and bounce both riders. |
 
 ## Rules
 - **Mode: Last Man Standing tournament** of **3 rounds**. The most tournament points after the last round makes you the Grand Broom Champion.
@@ -114,7 +114,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - **Making a hand-built map an arena** (example: `L_CustomCastle`, "Floating Ruins", set up by `Scripts/Content/setup_custom_castle_arena.py`):
   - The walkable ground sits at about Z = 0; riders hover at Z = 130 and sweep a capsule (radius 48, half height 62), so anything that blocks Pawn between Z 68 and 192 is a wall.
   - The out-of-bounds (death) timer runs while a downward trace on the **ArenaFloor** channel finds nothing below the rider. Exactly one invisible mesh should block that channel: everything else (cliffs, rocks below the edge, docks, distant islands) must ignore it, or a rider knocked off above it never dies. Note that the BlockAll profile also blocks ArenaFloor. Holes and cracks are left out of the floor mesh, so they count as off the arena.
-  - Add 8 PlayerStarts at Z = 130 on open ground, then add the map to `PAB::GetArenas()`.
+  - Add 10 PlayerStarts at Z = 130 on open ground, then add the map to `PAB::GetArenas()`.
   - Check the result in game with the console command `pab.ArenaMap [cell cm]`: it logs a top-down text map (`#` arena, `.` off the arena, `S` spawn).
   - Guests press *I'm ready!*. The host's *Start* button unlocks once every guest is ready.
 - **Match:** the arenas use the lobby's rules. When the match ends, everyone returns to the lobby.

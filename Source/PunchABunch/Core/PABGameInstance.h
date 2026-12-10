@@ -34,7 +34,7 @@ public:
 	/** Long package names of the menu and lobby maps, from the asset library. */
 	static FString GetMenuMap();
 	static FString GetLobbyMap();
-	static constexpr int32 MaxPlayers = 8;
+	static constexpr int32 MaxPlayers = 10;
 
 	virtual void Init() override;
 	virtual void Shutdown() override;

@@ -82,5 +82,5 @@ namespace PAB
 	PUNCHABUNCH_API FString GetHouseName(int32 Index);
 	PUNCHABUNCH_API FString GetGadgetName(EPABGadget Gadget);
 	PUNCHABUNCH_API FString GetGadgetHint(EPABGadget Gadget);
-	constexpr int32 NumHouses = 8;
+	constexpr int32 NumHouses = 10;
 }

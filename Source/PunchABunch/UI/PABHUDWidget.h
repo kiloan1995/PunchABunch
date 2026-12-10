@@ -71,7 +71,7 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidgetAnimOptional)) TObjectPtr<UWidgetAnimation> ScoreboardIn;
 
 private:
-	static constexpr int32 MaxPlayers = 8;
+	static constexpr int32 MaxPlayers = 10;
 	static constexpr int32 MaxHats = 5;
 	static constexpr float LeaveHoldTime = 2.f;
 

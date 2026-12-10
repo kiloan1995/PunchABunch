@@ -16,6 +16,8 @@ namespace PAB
 			FLinearColor(1.00f, 0.35f, 0.60f), // Peach
 			FLinearColor(0.02f, 0.85f, 0.80f), // Mint
 			FLinearColor(1.00f, 0.45f, 0.02f), // Pumpkin
+			FLinearColor(0.92f, 0.92f, 0.96f), // Snow
+			FLinearColor(0.40f, 0.20f, 0.07f), // Cocoa
 		};
 		return Colors[FMath::Abs(Index) % NumHouses];
 	}
@@ -24,7 +26,8 @@ namespace PAB
 	{
 		static const TCHAR* Names[NumHouses] = {
 			TEXT("Ember"), TEXT("Tide"), TEXT("Moss"), TEXT("Honey"),
-			TEXT("Plum"), TEXT("Peach"), TEXT("Mint"), TEXT("Pumpkin") };
+			TEXT("Plum"), TEXT("Peach"), TEXT("Mint"), TEXT("Pumpkin"),
+			TEXT("Snow"), TEXT("Cocoa") };
 		return Names[FMath::Abs(Index) % NumHouses];
 	}
 

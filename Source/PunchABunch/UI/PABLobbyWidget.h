@@ -85,7 +85,7 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPanelWidget> ClientPlayerList;
 
 private:
-	static constexpr int32 MaxRows = 8;
+	static constexpr int32 MaxRows = 10;
 
 	void FillRows(UPanelWidget* List, TSubclassOf<UPABLobbyPlayerRow> RowClass, TArray<TObjectPtr<UPABLobbyPlayerRow>>& OutRows);
 	/** Shows the arena picture in a thumbnail; the designed brush's size decides the crop (centre slice of the 16:9 picture). */
