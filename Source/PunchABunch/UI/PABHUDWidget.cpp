@@ -8,6 +8,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ProgressBar.h"
@@ -89,9 +90,10 @@ void UPABHUDWidget::Build()
 	for (int32 i = 0; i < MaxCards; ++i)
 	{
 		FCard& Card = Cards[i];
-		Card.Root = PABUI::Panel(T, PABUI::Parchment, 14.f, 8.f);
+		Card.Root = T->ConstructWidget<UBorder>(UBorder::StaticClass()); // brush set per player in UpdateCards
+		Card.Root->SetPadding(FMargin(8.f));
 		UVerticalBox* V = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Card.Name = PABUI::Text(T, TEXT("Wizard"), 15, FLinearColor::White, true);
+		Card.Name = PABUI::Text(T, TEXT("Wizard"), 17, FLinearColor::White, true);
 		Card.Name->SetJustification(ETextJustify::Center);
 		V->AddChildToVerticalBox(Card.Name)->SetHorizontalAlignment(HAlign_Center);
 		UHorizontalBox* Hats = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -104,7 +106,7 @@ void UPABHUDWidget::Build()
 			HS->SetPadding(FMargin(2.f, 4.f));
 		}
 		V->AddChildToVerticalBox(Hats)->SetHorizontalAlignment(HAlign_Center);
-		Card.Wins = PABUI::Text(T, TEXT(""), 14, PABUI::Gold, true);
+		Card.Wins = PABUI::Text(T, TEXT(""), 16, PABUI::Gold, true);
 		V->AddChildToVerticalBox(Card.Wins)->SetHorizontalAlignment(HAlign_Center);
 		Card.Root->SetContent(V);
 		CardRow->AddChildToHorizontalBox(Sized(T, Card.Root, 132.f))->SetPadding(FMargin(5.f, 0.f));
@@ -113,10 +115,10 @@ void UPABHUDWidget::Build()
 
 	// Center banner
 	UVerticalBox* Banner = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Place(Root, Banner, FAnchors(0.5f, 0.3f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
-	BannerBig = PABUI::Text(T, TEXT(""), 56, PABUI::Gold, true);
+	Place(Root, Banner, FAnchors(0.5f, 0.24f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
+	BannerBig = PABUI::Title(T, TEXT(""), 68);
 	BannerBig->SetJustification(ETextJustify::Center);
-	BannerSmall = PABUI::Text(T, TEXT(""), 22, FLinearColor::White, true);
+	BannerSmall = PABUI::Text(T, TEXT(""), 26, PABUI::Ink, true);
 	BannerSmall->SetJustification(ETextJustify::Center);
 	Banner->AddChildToVerticalBox(BannerBig)->SetHorizontalAlignment(HAlign_Center);
 	Banner->AddChildToVerticalBox(BannerSmall)->SetHorizontalAlignment(HAlign_Center);
@@ -129,34 +131,57 @@ void UPABHUDWidget::Build()
 	Place(Root, Help, FAnchors(1.f, 1.f), FVector2D(1.f, 1.f), FVector2D(-20.f, -12.f));
 
 	// Scoreboard
-	ScorePanel = PABUI::Panel(T, PABUI::Parchment, 24.f, 24.f);
+	// Scoreboard (Artboard/styles_menu_03): plaque over a panel of framed rows with rank badges.
+	ScorePanel = T->ConstructWidget<UBorder>(UBorder::StaticClass());
+	ScorePanel->SetBrush(PABUI::RoundedBrush(FLinearColor::Transparent, 0.f));
+	ScorePanel->SetPadding(FMargin(0.f));
+	UVerticalBox* ScoreOuter = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	UTextBlock* PlaqueText = nullptr;
+	ScoreOuter->AddChildToVerticalBox(PABUI::Plaque(T, TEXT("Scoreboard"), 44, &PlaqueText))->SetHorizontalAlignment(HAlign_Center);
+	ScoreTitle = PlaqueText;
+	UBorder* ScoreBody = PABUI::Panel(T, 30.f);
+	ScoreOuter->AddChildToVerticalBox(ScoreBody);
 	UVerticalBox* SV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	ScoreTitle = PABUI::Text(T, TEXT("Scores"), 30, PABUI::Gold);
-	SV->AddChildToVerticalBox(ScoreTitle)->SetHorizontalAlignment(HAlign_Center);
-	const float ColWidths[NumScoreCols] = { 50.f, 230.f, 100.f, 120.f, 100.f, 100.f };
+	const float ColWidths[NumScoreCols] = { 64.f, 240.f, 110.f, 130.f, 100.f, 110.f };
 	for (int32 r = 0; r < MaxCards + 1; ++r)
 	{
 		FScoreRow& Row = ScoreRows[r];
 		Row.Root = T->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Row.Root->SetBrush(PABUI::RoundedBrush(FLinearColor::Transparent, 10.f));
-		Row.Root->SetPadding(FMargin(8.f, 3.f));
+		Row.Root->SetBrush(r == 0 ? PABUI::RoundedBrush(FLinearColor::Transparent, 0.f) : PABUI::RowBrush(false));
+		Row.Root->SetPadding(FMargin(14.f, 4.f));
 		UHorizontalBox* H = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		for (int32 c = 0; c < NumScoreCols; ++c)
 		{
-			Row.Cols[c] = PABUI::Text(T, TEXT(""), r == 0 ? 14 : 18, PABUI::Ink);
+			Row.Cols[c] = PABUI::Text(T, TEXT(""), r == 0 ? 16 : 22, r == 0 ? PABUI::Gold : PABUI::Ink, true);
 			if (c != 1)
 			{
 				Row.Cols[c]->SetJustification(ETextJustify::Center);
 			}
-			H->AddChildToHorizontalBox(Sized(T, Row.Cols[c], ColWidths[c]));
+			UWidget* Cell = Row.Cols[c];
+			if (c == 0 && r > 0)
+			{
+				// Rank number on a hexagonal badge.
+				UOverlay* BadgeO = T->ConstructWidget<UOverlay>(UOverlay::StaticClass());
+				Row.Badge = T->ConstructWidget<UImage>(UImage::StaticClass());
+				Row.Badge->SetBrush(PABUI::RankBrush(4, 54.f));
+				UOverlaySlot* BS = BadgeO->AddChildToOverlay(Row.Badge);
+				BS->SetHorizontalAlignment(HAlign_Center);
+				BS->SetVerticalAlignment(VAlign_Center);
+				Row.Cols[c]->SetFont(PABUI::Font(22, FName(TEXT("Black"))));
+				UOverlaySlot* NS = BadgeO->AddChildToOverlay(Row.Cols[c]);
+				NS->SetHorizontalAlignment(HAlign_Center);
+				NS->SetVerticalAlignment(VAlign_Center);
+				Cell = BadgeO;
+			}
+			H->AddChildToHorizontalBox(Sized(T, Cell, ColWidths[c]))->SetVerticalAlignment(VAlign_Center);
 		}
 		Row.Root->SetContent(H);
-		SV->AddChildToVerticalBox(Row.Root)->SetPadding(FMargin(0, 1));
+		SV->AddChildToVerticalBox(r == 0 ? static_cast<UWidget*>(Row.Root) : Sized(T, Row.Root, 0.f, 56.f))->SetPadding(FMargin(0, 2));
 	}
-	AwardsText = PABUI::Text(T, TEXT(""), 16, PABUI::Ink);
+	AwardsText = PABUI::Text(T, TEXT(""), 18, PABUI::Ink, true);
 	SV->AddChildToVerticalBox(AwardsText)->SetPadding(FMargin(0, 12, 0, 0));
 	// Final scoreboard only: the host takes everybody back to the lobby.
-	LobbyButton = UPABButton::Make(T, TEXT("Back to the lobby"), 22, PABUI::ButtonGreen, [this]()
+	LobbyButton = UPABButton::Make(T, TEXT("Back to the lobby"), 26, EPABButton::Primary, [this]()
 	{
 		APABPlayerController* PC = GetOwningPlayer<APABPlayerController>();
 		if (PC && !bLobbyRequested)
@@ -166,15 +191,16 @@ void UPABHUDWidget::Build()
 			LobbyButton->SetCaption(TEXT("Flying back..."));
 			PC->ServerReturnToLobby();
 		}
-	});
-	SV->AddChildToVerticalBox(Sized(T, LobbyButton, 340.f, 58.f))->SetHorizontalAlignment(HAlign_Center);
+	}, TEXT("T_UI_IconBack"));
+	SV->AddChildToVerticalBox(Sized(T, LobbyButton, 440.f, 98.f))->SetHorizontalAlignment(HAlign_Center);
 	LobbyButton->SetVisibility(ESlateVisibility::Collapsed);
 	// Guests: a hold-to-confirm button; a bar fills behind the caption while it is held.
-	LeaveHoldButton = UPABButton::Make(T, TEXT("Hold to leave the lobby"), 20, PABUI::WaxRed, nullptr);
+	LeaveHoldButton = UPABButton::Make(T, TEXT("Hold to leave the lobby"), 22, EPABButton::Secondary, nullptr);
 	{
-		FButtonStyle HoldStyle = PABUI::ButtonStyle(PABUI::WaxRed);
-		HoldStyle.SetNormalPadding(FMargin(3.f));
-		HoldStyle.SetPressedPadding(FMargin(3.f));
+		// The bar fills the painted face of the button (inside the frame), not the glow margin.
+		FButtonStyle HoldStyle = PABUI::ButtonStyle(EPABButton::Secondary);
+		HoldStyle.SetNormalPadding(FMargin(22.f, 13.f));
+		HoldStyle.SetPressedPadding(FMargin(22.f, 13.f));
 		LeaveHoldButton->SetStyle(HoldStyle);
 		UOverlay* Fill = T->ConstructWidget<UOverlay>(UOverlay::StaticClass());
 		UTextBlock* Caption = LeaveHoldButton->Label;
@@ -187,8 +213,8 @@ void UPABHUDWidget::Build()
 		}
 		LeaveHoldProgress = T->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
 		FProgressBarStyle BarStyle;
-		BarStyle.SetBackgroundImage(PABUI::RoundedBrush(FLinearColor::Transparent, 12.f));
-		BarStyle.SetFillImage(PABUI::RoundedBrush(FLinearColor(1.f, 0.72f, 0.2f, 0.9f), 12.f));
+		BarStyle.SetBackgroundImage(PABUI::RoundedBrush(FLinearColor::Transparent, 4.f));
+		BarStyle.SetFillImage(PABUI::RoundedBrush(FLinearColor(1.f, 0.7f, 0.22f, 0.6f), 4.f));
 		LeaveHoldProgress->SetWidgetStyle(BarStyle);
 		LeaveHoldProgress->SetFillColorAndOpacity(FLinearColor::White);
 		LeaveHoldProgress->SetPercent(0.f);
@@ -200,35 +226,44 @@ void UPABHUDWidget::Build()
 		CaptionSlot->SetHorizontalAlignment(HAlign_Center);
 		CaptionSlot->SetVerticalAlignment(VAlign_Center);
 	}
-	SV->AddChildToVerticalBox(Sized(T, LeaveHoldButton, 340.f, 58.f))->SetHorizontalAlignment(HAlign_Center);
+	SV->AddChildToVerticalBox(Sized(T, LeaveHoldButton, 440.f, 98.f))->SetHorizontalAlignment(HAlign_Center);
 	LeaveHoldButton->SetVisibility(ESlateVisibility::Collapsed);
 	ScoreTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
 	AwardsText->SetVisibility(ESlateVisibility::HitTestInvisible);
 	ScoreRows[0].Root->SetVisibility(ESlateVisibility::HitTestInvisible);
-	ScorePanel->SetContent(SV);
+	ScoreBody->SetContent(SV);
+	ScorePanel->SetContent(ScoreOuter);
 	ScorePanel->SetVisibility(ESlateVisibility::Collapsed);
 	Place(Root, ScorePanel, FAnchors(0.5f, 0.6f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 
 	// Pause menu
-	PausePanel = PABUI::Panel(T, PABUI::Parchment, 24.f, 26.f);
+	PausePanel = PABUI::Panel(T, 34.f);
 	UVerticalBox* PV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	PV->AddChildToVerticalBox(PABUI::Text(T, TEXT("Take a breather"), 30, PABUI::Gold))->SetHorizontalAlignment(HAlign_Center);
-	UPABButton* Resume = UPABButton::Make(T, TEXT("Back to the brawl"), 20, FLinearColor(0.15f, 0.55f, 0.25f), [this]()
+	PV->AddChildToVerticalBox(PABUI::Title(T, TEXT("Take a breather"), 40))->SetHorizontalAlignment(HAlign_Center);
+	UPABButton* Resume = UPABButton::Make(T, TEXT("Back to the brawl"), 26, EPABButton::Primary, [this]()
 	{
 		if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>()) { PC->SetMenuOpen(false); }
-	});
-	UPABButton* Leave = UPABButton::Make(T, TEXT("Leave to main menu"), 20, PABUI::WaxRed, [this]()
+	}, TEXT("T_UI_IconPlay"));
+	UPABButton* Leave = UPABButton::Make(T, TEXT("Leave to main menu"), 24, EPABButton::Secondary, [this]()
 	{
 		if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>()) { PC->LeaveGame(); }
-	});
-	UPABButton* OptionsButton = UPABButton::Make(T, TEXT("Options"), 20, PABUI::ButtonBlue, [this]()
+	}, TEXT("T_UI_IconDoor"));
+	UPABButton* OptionsButton = UPABButton::Make(T, TEXT("Settings"), 24, EPABButton::Secondary, [this]()
 	{
 		bOptionsOpen = true;
 		if (OptionsWidget) { OptionsWidget->Refresh(); }
-	});
-	PV->AddChildToVerticalBox(Sized(T, Resume, 320.f))->SetPadding(FMargin(0, 14, 0, 6));
-	PV->AddChildToVerticalBox(Sized(T, OptionsButton, 320.f))->SetPadding(FMargin(0, 6));
-	PV->AddChildToVerticalBox(Sized(T, Leave, 320.f))->SetPadding(FMargin(0, 6));
+	}, TEXT("T_UI_IconGear"));
+	PV->AddChildToVerticalBox(PABUI::Sized(T, PABUI::Sparkled(T, Resume, 42.f), 460.f, 112.f))->SetPadding(FMargin(0, 14, 0, 4));
+	{
+		UVerticalBoxSlot* S = PV->AddChildToVerticalBox(Sized(T, OptionsButton, 400.f, 94.f));
+		S->SetPadding(FMargin(0, 4));
+		S->SetHorizontalAlignment(HAlign_Center);
+	}
+	{
+		UVerticalBoxSlot* S = PV->AddChildToVerticalBox(Sized(T, Leave, 400.f, 94.f));
+		S->SetPadding(FMargin(0, 4));
+		S->SetHorizontalAlignment(HAlign_Center);
+	}
 	PausePanel->SetContent(PV);
 	PausePanel->SetVisibility(ESlateVisibility::Collapsed);
 	Place(Root, PausePanel, FAnchors(0.5f, 0.5f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
@@ -321,9 +356,12 @@ void UPABHUDWidget::UpdateScoreboard(bool bVisible)
 		Position = bTied ? Position : r;
 
 		Row.Root->SetVisibility(ESlateVisibility::HitTestInvisible);
-		Row.Root->SetBrushColor(PS == MyPS ? FLinearColor(1.f, 0.85f, 0.3f, 0.22f) : FLinearColor::Transparent);
-		Row.Cols[0]->SetText(FText::FromString(FString::Printf(TEXT("%d."), Position)));
-		Row.Cols[0]->SetColorAndOpacity(FSlateColor(Position == 1 && GS->RoundNumber > 0 ? PABUI::Gold : PABUI::Ink));
+		Row.Root->SetBrush(PABUI::RowBrush(PS == MyPS));
+		Row.Cols[0]->SetText(FText::AsNumber(Position));
+		Row.Cols[0]->SetColorAndOpacity(FSlateColor(Position <= 3 ? FLinearColor(0.16f, 0.06f, 0.02f, 1.f) : PABUI::Ink));
+		Row.Cols[0]->SetShadowColorAndOpacity(Position <= 3 ? FLinearColor(1.f, 1.f, 1.f, 0.45f) : FLinearColor(0.05f, 0.f, 0.08f, 0.8f));
+		Row.Cols[0]->SetShadowOffset(FVector2D(0.f, 1.5f));
+		if (Row.Badge) { Row.Badge->SetBrush(PABUI::RankBrush(Position, 54.f)); }
 		Row.Cols[1]->SetText(FText::FromString(PS->GetPlayerName()));
 		Row.Cols[1]->SetColorAndOpacity(FSlateColor(PAB::GetHouseColor(PS->ColorIndex)));
 		if (bMatchEnd)
@@ -373,14 +411,14 @@ void UPABHUDWidget::UpdateScoreboard(bool bVisible)
 	}
 	AwardsText->SetText(FText::FromString(Awards));
 
-	FString Title = TEXT("Scores");
+	FString Title = TEXT("Scoreboard");
 	if (bMatchEnd)
 	{
 		Title = TEXT("Final Standings");
 	}
 	else if (GS->RoundNumber > 0)
 	{
-		Title = FString::Printf(TEXT("Round %d of %d%s"), GS->RoundNumber, GS->TotalRounds, bRoundOver ? TEXT(" - Results") : TEXT(""));
+		Title = FString::Printf(TEXT("Round %d of %d"), GS->RoundNumber, GS->TotalRounds);
 	}
 	ScoreTitle->SetText(FText::FromString(Title));
 }

@@ -34,6 +34,10 @@ private:
 	class UPABGameInstance* GetGI() const;
 
 	UPROPERTY(Transient) TObjectPtr<UWidgetSwitcher> Pages;
+	/** Game title + ribbon: shown with the main page only (the other pages carry their own plaque). */
+	UPROPERTY(Transient) TObjectPtr<UWidget> TitleBlock;
+	UPROPERTY(Transient) TObjectPtr<UWidget> MainColumn;
+	UPROPERTY(Transient) TObjectPtr<UWidget> CenterPages;
 	UPROPERTY(Transient) TObjectPtr<UPABOptionsWidget> Options;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> NameBox;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> AddressBox;

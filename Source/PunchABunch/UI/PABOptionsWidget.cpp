@@ -37,34 +37,41 @@ bool UPABOptionsWidget::Initialize()
 UWidget* UPABOptionsWidget::Row(const FString& Label, UWidget* Control)
 {
 	UHorizontalBox* H = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	H->AddChildToHorizontalBox(PABUI::Sized(WidgetTree, PABUI::Text(WidgetTree, Label, 18, PABUI::Ink), 210.f))->SetVerticalAlignment(VAlign_Center);
+	UHorizontalBoxSlot* LS = H->AddChildToHorizontalBox(PABUI::Text(WidgetTree, Label, 21, PABUI::Ink, true));
+	LS->SetVerticalAlignment(VAlign_Center);
+	LS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	H->AddChildToHorizontalBox(Control)->SetVerticalAlignment(VAlign_Center);
 	return H;
 }
 
 void UPABOptionsWidget::Build()
 {
+	// Layout from Artboard/styles_menu_03 (Settings): plaque, panel with pill tabs over an inset list,
+	// and the Back / Reset / Apply buttons below the panel.
 	UWidgetTree* T = WidgetTree;
-	UBorder* Panel = PABUI::Panel(T, PABUI::Parchment, 26.f, 26.f);
-	T->RootWidget = Panel;
+	UVerticalBox* Outer = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	T->RootWidget = Outer;
+	Outer->AddChildToVerticalBox(PABUI::Plaque(T, TEXT("Settings"), 48))->SetHorizontalAlignment(HAlign_Center);
+	UBorder* Panel = PABUI::Panel(T, 30.f);
+	Outer->AddChildToVerticalBox(PABUI::Sized(T, Panel, 760.f))->SetPadding(FMargin(0.f, 2.f, 0.f, 0.f));
 	UVerticalBox* V = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	Panel->SetContent(V);
 
-	V->AddChildToVerticalBox(PABUI::Text(T, TEXT("Options"), 36, PABUI::Gold, true))->SetHorizontalAlignment(HAlign_Center);
-
 	// Tabs
 	UHorizontalBox* Tabs = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	TabGraphics = UPABButton::Make(T, TEXT("Graphics"), 20, PABUI::ButtonBlue, [this]() { ShowTab(0); });
-	TabAudio = UPABButton::Make(T, TEXT("Audio"), 20, PABUI::ButtonBlue, [this]() { ShowTab(1); });
-	Tabs->AddChildToHorizontalBox(PABUI::Sized(T, TabGraphics, 200.f))->SetPadding(FMargin(4.f));
-	Tabs->AddChildToHorizontalBox(PABUI::Sized(T, TabAudio, 200.f))->SetPadding(FMargin(4.f));
+	TabGraphics = UPABButton::MakeTab(T, TEXT("Video"), 24, [this]() { ShowTab(0); });
+	TabAudio = UPABButton::MakeTab(T, TEXT("Audio"), 24, [this]() { ShowTab(1); });
+	Tabs->AddChildToHorizontalBox(PABUI::Sized(T, TabGraphics, 170.f, 52.f))->SetPadding(FMargin(4.f, 0.f));
+	Tabs->AddChildToHorizontalBox(PABUI::Sized(T, TabAudio, 170.f, 52.f))->SetPadding(FMargin(4.f, 0.f));
 	V->AddChildToVerticalBox(Tabs)->SetHorizontalAlignment(HAlign_Center);
-	V->AddChildToVerticalBox(PABUI::Spacer(T, 10.f));
+	V->AddChildToVerticalBox(PABUI::Spacer(T, 12.f));
 
+	UBorder* List = PABUI::InsetPanel(T, 20.f);
 	Pages = T->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass());
-	V->AddChildToVerticalBox(PABUI::Sized(T, Pages, 620.f));
+	List->SetContent(Pages);
+	V->AddChildToVerticalBox(PABUI::Sized(T, List, 0.f, 330.f));
 
-	// ---------------- Graphics ----------------
+	// ---------------- Video ----------------
 	UVerticalBox* G = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	WindowMode = FPABSelector::Make(T, { TEXT("Fullscreen"), TEXT("Borderless"), TEXT("Windowed") }, 0, 230.f, nullptr);
 	Resolution = FPABSelector::Make(T, { TEXT("-") }, 0, 230.f, nullptr);
@@ -76,10 +83,6 @@ void UPABOptionsWidget::Build()
 	G->AddChildToVerticalBox(Row(TEXT("Quality"), Quality->Root))->SetPadding(FMargin(0, 4));
 	G->AddChildToVerticalBox(Row(TEXT("V-Sync"), VSync->Root))->SetPadding(FMargin(0, 4));
 	G->AddChildToVerticalBox(Row(TEXT("Frame limit"), FrameLimit->Root))->SetPadding(FMargin(0, 4));
-	UHorizontalBox* GButtons = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	GButtons->AddChildToHorizontalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Apply"), 20, PABUI::ButtonGreen, [this]() { ApplyGraphics(); }), 200.f))->SetPadding(FMargin(4.f));
-	GButtons->AddChildToHorizontalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Reset to defaults"), 18, PABUI::ButtonPurple, [this]() { ResetDefaults(); }), 240.f))->SetPadding(FMargin(4.f));
-	G->AddChildToVerticalBox(GButtons)->SetPadding(FMargin(0, 14, 0, 0));
 	Pages->AddChild(G);
 
 	// ---------------- Audio ----------------
@@ -88,12 +91,15 @@ void UPABOptionsWidget::Build()
 	{
 		UHorizontalBox* H = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		OutSlider = UPABSlider::Make(T, 1.f, MoveTemp(OnChange));
-		OutValue = PABUI::Text(T, TEXT("100%"), 18, PABUI::Gold);
-		H->AddChildToHorizontalBox(PABUI::Sized(T, OutSlider, 300.f, 32.f))->SetVerticalAlignment(VAlign_Center);
-		H->AddChildToHorizontalBox(PABUI::Sized(T, OutValue, 70.f))->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
+		OutValue = PABUI::Text(T, TEXT("100%"), 21, PABUI::Ink, true);
+		OutValue->SetJustification(ETextJustify::Right);
+		H->AddChildToHorizontalBox(PABUI::Sized(T, OutSlider->Root, 300.f, 40.f))->SetVerticalAlignment(VAlign_Center);
+		UHorizontalBoxSlot* VS = H->AddChildToHorizontalBox(PABUI::Sized(T, OutValue, 72.f));
+		VS->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
+		VS->SetVerticalAlignment(VAlign_Center);
 		A->AddChildToVerticalBox(Row(Label, H))->SetPadding(FMargin(0, 8));
 	};
-	VolumeRow(TEXT("Master"), MasterSlider, MasterValue, [this](float V)
+	VolumeRow(TEXT("Master volume"), MasterSlider, MasterValue, [this](float V)
 	{
 		if (UPABGameUserSettings* S = UPABGameUserSettings::Get()) { S->MasterVolume = V; S->ApplyAudio(this); }
 		MasterValue->SetText(FText::FromString(Percent(V)));
@@ -114,20 +120,31 @@ void UPABOptionsWidget::Build()
 			PABAudio::Play(this, EPABSfx::Hit, 1.f, 0.f); // preview at the new volume
 		}
 	});
-	A->AddChildToVerticalBox(PABUI::Text(T, TEXT("Volumes apply immediately."), 14, PABUI::InkSoft))->SetPadding(FMargin(0, 10, 0, 0));
+	A->AddChildToVerticalBox(PABUI::Text(T, TEXT("Volumes apply immediately."), 17, PABUI::InkSoft))->SetPadding(FMargin(0, 10, 0, 0));
 	Pages->AddChild(A);
 
-	Status = PABUI::Text(T, TEXT(""), 15, PABUI::Gold);
+	Status = PABUI::Text(T, TEXT(""), 18, PABUI::Gold, true);
 	V->AddChildToVerticalBox(Status)->SetHorizontalAlignment(HAlign_Center);
-	V->AddChildToVerticalBox(PABUI::Spacer(T, 8.f));
-	V->AddChildToVerticalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Back"), 20, PABUI::WaxRed, [this]()
+
+	// ---------------- Bottom bar: back, reset, apply ----------------
+	UHorizontalBox* Bottom = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	Bottom->AddChildToHorizontalBox(PABUI::Sized(T, UPABButton::MakeIcon(T, TEXT("T_UI_IconBack"), [this]()
 	{
 		if (UPABGameUserSettings* S = UPABGameUserSettings::Get())
 		{
 			S->SaveSettings();
 		}
 		if (OnBack) { OnBack(); }
-	}), 240.f))->SetHorizontalAlignment(HAlign_Center);
+	}), 88.f, 88.f))->SetVerticalAlignment(VAlign_Center);
+	UHorizontalBoxSlot* Gap = Bottom->AddChildToHorizontalBox(PABUI::Spacer(T, 1.f));
+	Gap->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	Bottom->AddChildToHorizontalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Reset to Defaults"), 26, EPABButton::Secondary, [this]() { ResetDefaults(); }), 330.f, 94.f))
+		->SetVerticalAlignment(VAlign_Center);
+	UHorizontalBoxSlot* ApplySlot = Bottom->AddChildToHorizontalBox(PABUI::Sized(T, PABUI::Sparkled(T,
+		UPABButton::Make(T, TEXT("Apply"), 34, EPABButton::Primary, [this]() { ApplyGraphics(); }), 42.f), 320.f, 108.f));
+	ApplySlot->SetVerticalAlignment(VAlign_Center);
+	ApplySlot->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+	Outer->AddChildToVerticalBox(PABUI::Sized(T, Bottom, 760.f))->SetPadding(FMargin(0.f, 14.f, 0.f, 0.f));
 
 	int32 StartTab = 0;
 	FParse::Value(FCommandLine::Get(), TEXT("PABOptionsTab="), StartTab); // test helper
@@ -138,8 +155,8 @@ void UPABOptionsWidget::Build()
 void UPABOptionsWidget::ShowTab(int32 Tab)
 {
 	Pages->SetActiveWidgetIndex(Tab);
-	TabGraphics->SetStyle(PABUI::ButtonStyle(Tab == 0 ? PABUI::ButtonPurple : FLinearColor(0.12f, 0.1f, 0.3f, 1.f)));
-	TabAudio->SetStyle(PABUI::ButtonStyle(Tab == 1 ? PABUI::ButtonPurple : FLinearColor(0.12f, 0.1f, 0.3f, 1.f)));
+	TabGraphics->SetStyle(PABUI::TabStyle(Tab == 0));
+	TabAudio->SetStyle(PABUI::TabStyle(Tab == 1));
 	Status->SetText(FText::GetEmpty());
 }
 
@@ -186,9 +203,9 @@ void UPABOptionsWidget::Refresh()
 	}
 	FrameLimit->SetIndex(LimitIndex, false);
 
-	MasterSlider->SetValue(S->MasterVolume);
-	MusicSlider->SetValue(S->MusicVolume);
-	SfxSlider->SetValue(S->SfxVolume);
+	MasterSlider->SetValueAndFill(S->MasterVolume);
+	MusicSlider->SetValueAndFill(S->MusicVolume);
+	SfxSlider->SetValueAndFill(S->SfxVolume);
 	MasterValue->SetText(FText::FromString(Percent(S->MasterVolume)));
 	MusicValue->SetText(FText::FromString(Percent(S->MusicVolume)));
 	SfxValue->SetText(FText::FromString(Percent(S->SfxVolume)));

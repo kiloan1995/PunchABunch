@@ -8,6 +8,9 @@
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -60,39 +63,74 @@ void UPABMainMenuWidget::Build()
 	UCanvasPanel* Root = T->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 	T->RootWidget = Root;
 
-	// Title
+	// Left column (Artboard/styles_menu_01): gold title over a ribbon, then the main buttons.
+	UVerticalBox* Column = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UVerticalBox* TitleBox = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	TitleBox->AddChildToVerticalBox(PABUI::Text(T, TEXT("Punch A Bunch"), 88, PABUI::Gold, true))->SetHorizontalAlignment(HAlign_Center);
-	TitleBox->AddChildToVerticalBox(PABUI::Text(T, TEXT("~ The Broomstick Brawl ~"), 28, PABUI::Ink, true))->SetHorizontalAlignment(HAlign_Center);
+	UTextBlock* TitleTop = PABUI::Title(T, TEXT("Punch A"), 104);
+	UTextBlock* TitleBottom = PABUI::Title(T, TEXT("Bunch"), 128);
+	TitleBox->AddChildToVerticalBox(TitleTop)->SetHorizontalAlignment(HAlign_Center);
 	{
-		UCanvasPanelSlot* S = Root->AddChildToCanvas(TitleBox);
-		S->SetAnchors(FAnchors(0.5f, 0.f));
-		S->SetAlignment(FVector2D(0.5f, 0.f));
-		S->SetPosition(FVector2D(0.f, 30.f));
-		S->SetAutoSize(true);
+		// Alegreya's line height is generous: tuck the second line and the ribbon up.
+		UVerticalBoxSlot* S = TitleBox->AddChildToVerticalBox(TitleBottom);
+		S->SetHorizontalAlignment(HAlign_Center);
+		S->SetPadding(FMargin(0.f, -48.f, 0.f, 0.f));
+		UVerticalBoxSlot* R = TitleBox->AddChildToVerticalBox(PABUI::Ribbon(T, TEXT("The Broomstick Brawl"), 30));
+		R->SetHorizontalAlignment(HAlign_Center);
+		R->SetPadding(FMargin(0.f, -26.f, 0.f, 0.f));
 	}
-
-	Pages = T->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass());
-	Pages->AddChild(BuildMainPage());
-	Pages->AddChild(BuildPlayPage());
-	Options = CreateWidget<UPABOptionsWidget>(this, UPABOptionsWidget::StaticClass());
-	Options->OnBack = [this]() { ShowPage(PageMain); };
-	Pages->AddChild(Options);
 	{
-		UCanvasPanelSlot* S = Root->AddChildToCanvas(Pages);
-		S->SetAnchors(FAnchors(0.5f, 0.6f));
+		// A few twinkles around the title.
+		UOverlay* TitleOverlay = T->ConstructWidget<UOverlay>(UOverlay::StaticClass());
+		TitleOverlay->AddChildToOverlay(TitleBox);
+		const struct { EHorizontalAlignment H; EVerticalAlignment V; FMargin Pad; float Size; } Twinkles[] = {
+			{ HAlign_Left, VAlign_Top, FMargin(4.f, 18.f, 0.f, 0.f), 40.f },
+			{ HAlign_Right, VAlign_Top, FMargin(0.f, 0.f, 12.f, 0.f), 52.f },
+			{ HAlign_Right, VAlign_Center, FMargin(0.f, 0.f, 0.f, 10.f), 30.f },
+			{ HAlign_Left, VAlign_Bottom, FMargin(30.f, 0.f, 0.f, 70.f), 26.f },
+		};
+		for (const auto& Tw : Twinkles)
+		{
+			UOverlaySlot* S = TitleOverlay->AddChildToOverlay(PABUI::Icon(T, TEXT("T_UI_Sparkle"), Tw.Size));
+			S->SetHorizontalAlignment(Tw.H);
+			S->SetVerticalAlignment(Tw.V);
+			S->SetPadding(Tw.Pad);
+		}
+		TitleBlock = TitleOverlay;
+	}
+	Column->AddChildToVerticalBox(TitleBlock)->SetHorizontalAlignment(HAlign_Center);
+	Column->AddChildToVerticalBox(PABUI::Spacer(T, 18.f));
+	Column->AddChildToVerticalBox(BuildMainPage())->SetHorizontalAlignment(HAlign_Center);
+	MainColumn = Column;
+	{
+		UCanvasPanelSlot* S = Root->AddChildToCanvas(Column);
+		S->SetAnchors(FAnchors(0.27f, 0.48f));
 		S->SetAlignment(FVector2D(0.5f, 0.5f));
 		S->SetAutoSize(true);
 	}
 
-	UTextBlock* Help = PABUI::Text(T,
-		TEXT("Steer with the mouse  -  Hold W to fly  -  Space: Spark Burst  -  LMB / RMB: gadget  -  Stay over the arena!"),
-		14, PABUI::Ink, true);
+	// Centered pages (Play, Options): each with a title plaque.
+	Pages = T->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass());
+	Pages->AddChild(PABUI::Spacer(T, 1.f)); // PageMain lives in the left column
+	Pages->AddChild(BuildPlayPage());
+	Options = CreateWidget<UPABOptionsWidget>(this, UPABOptionsWidget::StaticClass());
+	Options->OnBack = [this]() { ShowPage(PageMain); };
+	Pages->AddChild(Options);
+	CenterPages = Pages;
+	{
+		UCanvasPanelSlot* S = Root->AddChildToCanvas(Pages);
+		S->SetAnchors(FAnchors(0.5f, 0.5f));
+		S->SetAlignment(FVector2D(0.5f, 0.5f));
+		S->SetAutoSize(true);
+	}
+
+	// Bottom-left tag with the controls.
+	UWidget* Help = PABUI::Chip(T, TEXT("T_UI_IconStar"),
+		TEXT("Mouse to steer  -  hold W to fly  -  Space: Spark Burst  -  LMB / RMB: gadget"), 19);
 	{
 		UCanvasPanelSlot* S = Root->AddChildToCanvas(Help);
-		S->SetAnchors(FAnchors(0.5f, 1.f));
-		S->SetAlignment(FVector2D(0.5f, 1.f));
-		S->SetPosition(FVector2D(0.f, -16.f));
+		S->SetAnchors(FAnchors(0.f, 1.f));
+		S->SetAlignment(FVector2D(0.f, 1.f));
+		S->SetPosition(FVector2D(24.f, -20.f));
 		S->SetAutoSize(true);
 	}
 
@@ -110,93 +148,101 @@ void UPABMainMenuWidget::Build()
 UWidget* UPABMainMenuWidget::BuildMainPage()
 {
 	UWidgetTree* T = WidgetTree;
-	UBorder* Panel = PABUI::Panel(T, PABUI::Parchment, 28.f, 28.f);
 	UVerticalBox* V = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Panel->SetContent(V);
+	V->AddChildToVerticalBox(PABUI::Sized(T, PABUI::Sparkled(T,
+		UPABButton::Make(T, TEXT("Play"), 44, EPABButton::Primary, [this]() { ShowPage(PagePlay); }, TEXT("T_UI_IconPlay")), 54.f),
+		560.f, 126.f))->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 	auto Add = [T, V](UPABButton* B)
 	{
-		V->AddChildToVerticalBox(PABUI::Sized(T, B, 380.f, 68.f))->SetPadding(FMargin(0.f, 7.f));
+		V->AddChildToVerticalBox(PABUI::Sized(T, B, 420.f, 100.f))->SetHorizontalAlignment(HAlign_Center);
 	};
-	Add(UPABButton::Make(T, TEXT("Play"), 30, PABUI::ButtonGreen, [this]() { ShowPage(PagePlay); }));
-	Add(UPABButton::Make(T, TEXT("Options"), 26, PABUI::ButtonBlue, [this]() { ShowPage(PageOptions); }));
-	Add(UPABButton::Make(T, TEXT("Quit"), 24, PABUI::WaxRed, [this]()
+	Add(UPABButton::Make(T, TEXT("Settings"), 34, EPABButton::Secondary, [this]() { ShowPage(PageOptions); }, TEXT("T_UI_IconGear")));
+	Add(UPABButton::Make(T, TEXT("Quit"), 34, EPABButton::Secondary, [this]()
 	{
 		UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
-	}));
-	return Panel;
+	}, TEXT("T_UI_IconDoor")));
+	return V;
 }
 
 UWidget* UPABMainMenuWidget::BuildPlayPage()
 {
 	UWidgetTree* T = WidgetTree;
 	UPABGameInstance* GI = GetGI();
-	UBorder* Panel = PABUI::Panel(T, PABUI::Parchment, 28.f, 26.f);
+	UVerticalBox* Page = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	Page->AddChildToVerticalBox(PABUI::Plaque(T, TEXT("Find a Game"), 44))->SetHorizontalAlignment(HAlign_Center);
+	UBorder* Panel = PABUI::Panel(T, 34.f);
+	Page->AddChildToVerticalBox(Panel)->SetPadding(FMargin(0.f, 8.f, 0.f, 0.f));
 	UHorizontalBox* Columns = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Panel->SetContent(Columns);
 
 	// Left: you + host
 	UVerticalBox* L = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	L->AddChildToVerticalBox(PABUI::Text(T, TEXT("Your wizard name"), 18, PABUI::Gold));
+	L->AddChildToVerticalBox(PABUI::Heading(T, TEXT("Your wizard name"), 22));
 	NameBox = PABUI::TextField(T, GI ? GI->PlayerName : TEXT("Wizard"), TEXT("Your name"));
-	L->AddChildToVerticalBox(PABUI::Sized(T, NameBox, 320.f))->SetPadding(FMargin(0, 6, 0, 22));
-	L->AddChildToVerticalBox(PABUI::Text(T, TEXT("Start your own arena"), 18, PABUI::Gold));
-	L->AddChildToVerticalBox(PABUI::Text(T, TEXT("Opens a lobby on your network."), 14, PABUI::InkSoft))->SetPadding(FMargin(0, 2, 0, 6));
-	L->AddChildToVerticalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Host a game"), 26, PABUI::ButtonGreen, [this]()
+	L->AddChildToVerticalBox(PABUI::Sized(T, NameBox, 340.f))->SetPadding(FMargin(0, 6, 0, 22));
+	L->AddChildToVerticalBox(PABUI::Heading(T, TEXT("Start your own arena"), 22));
+	L->AddChildToVerticalBox(PABUI::Text(T, TEXT("Opens a lobby on your network."), 16, PABUI::InkSoft))->SetPadding(FMargin(0, 2, 0, 6));
+	L->AddChildToVerticalBox(PABUI::Sized(T, PABUI::Sparkled(T, UPABButton::Make(T, TEXT("Host a game"), 28, EPABButton::Primary, [this]()
 	{
 		CommitName();
 		if (UPABGameInstance* G = GetGI()) { G->HostGame(); }
-	}), 320.f, 66.f));
-	L->AddChildToVerticalBox(PABUI::Spacer(T, 26.f));
-	L->AddChildToVerticalBox(PABUI::Text(T, TEXT("Join by IP address"), 18, PABUI::Gold));
+	}, TEXT("T_UI_IconPlay")), 40.f), 400.f, 100.f));
+	L->AddChildToVerticalBox(PABUI::Spacer(T, 22.f));
+	L->AddChildToVerticalBox(PABUI::Heading(T, TEXT("Join by IP address"), 22));
 	UHorizontalBox* IPRow = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	AddressBox = PABUI::TextField(T, FString(), TEXT("192.168.0.42"));
 	IPRow->AddChildToHorizontalBox(PABUI::Sized(T, AddressBox, 210.f))->SetVerticalAlignment(VAlign_Center);
-	UHorizontalBoxSlot* JoinSlot = IPRow->AddChildToHorizontalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Join"), 18, PABUI::ButtonBlue, [this]()
+	UHorizontalBoxSlot* JoinSlot = IPRow->AddChildToHorizontalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Join"), 22, EPABButton::Secondary, [this]()
 	{
 		CommitName();
 		if (UPABGameInstance* G = GetGI()) { G->JoinByAddress(AddressBox->GetText().ToString().TrimStartAndEnd()); }
-	}), 100.f));
-	JoinSlot->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+	}), 160.f, 80.f));
+	JoinSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 0.f));
+	JoinSlot->SetVerticalAlignment(VAlign_Center);
 	L->AddChildToVerticalBox(IPRow)->SetPadding(FMargin(0, 6));
-	L->AddChildToVerticalBox(PABUI::Spacer(T, 20.f));
-	L->AddChildToVerticalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Back"), 20, PABUI::WaxRed, [this]()
+	L->AddChildToVerticalBox(PABUI::Spacer(T, 18.f));
+	L->AddChildToVerticalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("Back"), 24, EPABButton::Secondary, [this]()
 	{
 		CommitName();
 		ShowPage(PageMain);
-	}), 200.f));
-	Columns->AddChildToHorizontalBox(L)->SetPadding(FMargin(0.f, 0.f, 30.f, 0.f));
+	}, TEXT("T_UI_IconBack")), 270.f, 88.f));
+	Columns->AddChildToHorizontalBox(L)->SetPadding(FMargin(0.f, 0.f, 34.f, 0.f));
 
 	// Right: LAN browser
 	UVerticalBox* R = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UHorizontalBox* Head = T->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Head->AddChildToHorizontalBox(PABUI::Sized(T, PABUI::Text(T, TEXT("Games on your network"), 18, PABUI::Gold), 290.f))->SetVerticalAlignment(VAlign_Center);
-	RefreshButton = UPABButton::Make(T, TEXT("Refresh"), 16, PABUI::ButtonPurple, [this]()
+	UHorizontalBoxSlot* HeadText = Head->AddChildToHorizontalBox(PABUI::Heading(T, TEXT("Games on your network"), 22));
+	HeadText->SetVerticalAlignment(VAlign_Center);
+	HeadText->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	RefreshButton = UPABButton::Make(T, TEXT("Refresh"), 20, EPABButton::Secondary, [this]()
 	{
 		CommitName();
 		if (UPABGameInstance* G = GetGI()) { G->RefreshServers(); }
 	});
-	Head->AddChildToHorizontalBox(PABUI::Sized(T, RefreshButton, 130.f));
+	Head->AddChildToHorizontalBox(PABUI::Sized(T, RefreshButton, 210.f, 76.f))->SetVerticalAlignment(VAlign_Center);
 	R->AddChildToVerticalBox(Head);
 
 	UBorder* ListBack = T->ConstructWidget<UBorder>(UBorder::StaticClass());
-	ListBack->SetBrush(PABUI::RoundedBrush(FLinearColor(0.02f, 0.015f, 0.08f, 0.8f), 14.f));
-	ListBack->SetPadding(FMargin(8.f));
+	ListBack->SetBrush(PABUI::TexBrush(TEXT("T_UI_TextField"), FVector2D(128.f, 36.f), FMargin(0.1f, 0.3f)));
+	ListBack->SetPadding(FMargin(10.f));
 	UScrollBox* Scroll = T->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
 	ServerList = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	Scroll->AddChild(ServerList);
 	ListBack->SetContent(Scroll);
-	R->AddChildToVerticalBox(PABUI::Sized(T, ListBack, 440.f, 330.f))->SetPadding(FMargin(0, 8));
+	R->AddChildToVerticalBox(PABUI::Sized(T, ListBack, 480.f, 340.f))->SetPadding(FMargin(0, 8));
 
-	StatusText = PABUI::Text(T, GI ? GI->StatusText : FString(), 14, PABUI::InkSoft);
+	StatusText = PABUI::Text(T, GI ? GI->StatusText : FString(), 16, PABUI::InkSoft);
 	StatusText->SetAutoWrapText(true);
-	R->AddChildToVerticalBox(PABUI::Sized(T, StatusText, 440.f));
+	R->AddChildToVerticalBox(PABUI::Sized(T, StatusText, 480.f));
 	Columns->AddChildToHorizontalBox(R);
-	return Panel;
+	return Page;
 }
 
 void UPABMainMenuWidget::ShowPage(int32 Page)
 {
 	Pages->SetActiveWidgetIndex(Page);
+	MainColumn->SetVisibility(Page == PageMain ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	CenterPages->SetVisibility(Page == PageMain ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
 	if (Page == PagePlay)
 	{
 		if (UPABGameInstance* G = GetGI())
@@ -222,18 +268,18 @@ void UPABMainMenuWidget::RebuildServerList()
 	ServerList->ClearChildren();
 	if (GI->FoundServers.Num() == 0)
 	{
-		ServerList->AddChildToVerticalBox(PABUI::Text(WidgetTree, GI->bSearching ? TEXT("Looking for wizards...") : TEXT("No games yet. Host one, or press Refresh."), 16, PABUI::InkSoft))
+		ServerList->AddChildToVerticalBox(PABUI::Text(WidgetTree, GI->bSearching ? TEXT("Looking for wizards...") : TEXT("No games yet. Host one, or press Refresh."), 18, PABUI::InkSoft))
 			->SetPadding(FMargin(8.f));
 	}
 	for (int32 i = 0; i < GI->FoundServers.Num(); ++i)
 	{
 		const FPABServerEntry& E = GI->FoundServers[i];
 		const FString Caption = FString::Printf(TEXT("%s's arena    %d/%d    %d ms"), *E.HostName, E.Players, E.MaxPlayers, E.Ping);
-		UPABButton* Button = UPABButton::Make(WidgetTree, Caption, 17, PABUI::ButtonBlue, [this, i]()
+		UPABButton* Button = UPABButton::Make(WidgetTree, Caption, 19, EPABButton::Secondary, [this, i]()
 		{
 			CommitName();
 			if (UPABGameInstance* G = GetGI()) { G->JoinServer(i); }
 		});
-		ServerList->AddChildToVerticalBox(Button)->SetPadding(FMargin(0.f, 3.f));
+		ServerList->AddChildToVerticalBox(PABUI::Sized(WidgetTree, Button, 0.f, 76.f))->SetPadding(FMargin(0.f, 2.f));
 	}
 }

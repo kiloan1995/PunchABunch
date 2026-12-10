@@ -43,6 +43,7 @@ private:
 	{
 		UBorder* Root = nullptr;
 		UTextBlock* Cols[NumScoreCols] = {};
+		class UImage* Badge = nullptr;
 	};
 
 	void Build();

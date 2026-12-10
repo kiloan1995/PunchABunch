@@ -32,15 +32,24 @@ private:
 	};
 
 	void Build();
+	void ShowOptions(bool bShow);
 	APABLobbyPlayerController* GetPC() const;
 
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> Subtitle;
+	UPROPERTY(Transient) TObjectPtr<UWidget> MainLayer;
+	UPROPERTY(Transient) TObjectPtr<class UPABOptionsWidget> Options;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> ArenaTitle;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> PlayersInfo;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> AddressText;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> HostLine;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> PlayersHeading;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> RulesHint;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> ColorName;
 	UPROPERTY(Transient) TObjectPtr<UBorder> ColorSwatch;
 	UPROPERTY(Transient) TObjectPtr<UPABButton> ReadyButton;
 	UPROPERTY(Transient) TObjectPtr<UPABButton> StartButton;
+	/** Sparkle wrappers around Ready / Start: toggled instead of the buttons so the twinkles hide too. */
+	UPROPERTY(Transient) TObjectPtr<UWidget> ReadyWrap;
+	UPROPERTY(Transient) TObjectPtr<UWidget> StartWrap;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> Tip;
 
 	FRow Rows[MaxRows];
