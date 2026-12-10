@@ -63,7 +63,9 @@ APABRider::APABRider(const FObjectInitializer& ObjectInitializer)
 	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	Camera->SetFieldOfView(55.f);
 	Camera->bOverrideAspectRatioAxisConstraint = true;
-	Camera->AspectRatioAxisConstraint = AspectRatio_MaintainYFOV;
+	Camera->SetAspectRatioAxisConstraint(AspectRatio_MaintainYFOV);
+	Camera->SetConstraintAspectRatio(false);
+	Camera->SetAspectRatio(16.0f / 9.0f);
 
 	// --- Cute rounded wizard built from basic shapes ---
 	VisualRoot = CreateDefaultSubobject<USceneComponent>(TEXT("VisualRoot"));

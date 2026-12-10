@@ -34,7 +34,9 @@ void APABMenuPlayerController::BeginPlay()
 	{
 		UCameraComponent* Cam = It->GetCameraComponent();
 		Cam->bOverrideAspectRatioAxisConstraint = true;
-		Cam->AspectRatioAxisConstraint = AspectRatio_MaintainYFOV;
+		Cam->SetAspectRatioAxisConstraint(AspectRatio_MaintainYFOV);
+		Cam->SetConstraintAspectRatio(false);
+		Cam->SetAspectRatio(16.0f / 9.0f);
 		SetViewTarget(*It);
 		break;
 	}
