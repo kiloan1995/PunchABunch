@@ -43,11 +43,15 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPanelWidget> CardRow;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> BannerBig;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> BannerSmall;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> ThornText;
+	/** Controls hint; its text follows the player's key bindings. */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> ControlsHelp;
 	/** Out-of-bounds edges, designed at full strength; the code fades this widget's render opacity. */
 	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UWidget> OutOfBounds;
 
@@ -75,6 +79,9 @@ private:
 	void UpdateScoreboard(bool bVisible);
 	void UpdateLeaveHold(float DeltaTime);
 	void SetBanner(const FString& Big, const FString& Small, const FLinearColor& Color);
+	void UpdateControlsHelp();
+
+	FDelegateHandle KeyBindingsHandle;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UPABPlayerCard>> Cards;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPABScoreRow>> ScoreRows;

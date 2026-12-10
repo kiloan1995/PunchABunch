@@ -3,11 +3,14 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Core/PABGameUserSettings.h"
+#include "Framework/Commands/InputChord.h"
 #include "Styling/SlateBrush.h"
 #include "Styling/SlateTypes.h"
 #include "PABWidgets.generated.h"
 
 class UButton;
+class UInputKeySelector;
 class UImage;
 class UProgressBar;
 class USizeBox;
@@ -242,4 +245,44 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Plaque", meta = (BindWidget))
 	TObjectPtr<UTextBlock> Label;
+};
+
+/**
+ * One remappable action of the Controls tab (WBP_PAB_KeyBinding): a caption and a key selector. Clicking the
+ * selector waits for the next key or mouse button (Escape cancels); the choice is saved at once, and an action
+ * that had that key gets this action's old one. Designer widgets: KeySelector; CaptionText (optional).
+ */
+UCLASS(Abstract)
+class PUNCHABUNCH_API UPABKeyBindingRow : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PAB Key Binding")
+	EPABKeyAction Action = EPABKeyAction::Fly;
+
+	/** Shown in CaptionText. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PAB Key Binding")
+	FText Caption;
+
+	/** Shows the current key. */
+	void Refresh();
+
+protected:
+	virtual void NativePreConstruct() override;
+	virtual void NativeOnInitialized() override;
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Key Binding", meta = (BindWidget))
+	TObjectPtr<UInputKeySelector> KeySelector;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Key Binding", meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> CaptionText;
+
+private:
+	UFUNCTION() void HandleKeySelected(FInputChord SelectedKey);
+
+	FDelegateHandle BindingsHandle;
+	/** Set while the code shows a key on KeySelector (which fires OnKeySelected as well). */
+	bool bShowingKey = false;
 };

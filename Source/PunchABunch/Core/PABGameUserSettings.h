@@ -3,10 +3,34 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameUserSettings.h"
+#include "InputCoreTypes.h"
 #include "SceneUtils.h"
 #include "PABGameUserSettings.generated.h"
 
-/** Graphics settings come from UGameUserSettings; this adds the audio volumes. Saved in GameUserSettings.ini. */
+/** Player actions whose key can be remapped in the settings (Controls tab). */
+UENUM(BlueprintType)
+enum class EPABKeyAction : uint8
+{
+	Fly,
+	SparkBurst,
+	Gadget,
+	GadgetAlt,
+	Scoreboard,
+	StartMatch,
+	Count UMETA(Hidden),
+};
+
+/** One remapped key (stored as (Action=Fly,Key=F): struct fields parse back reliably from the ini). */
+USTRUCT()
+struct FPABKeyBinding
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EPABKeyAction Action = EPABKeyAction::Fly;
+	UPROPERTY() FKey Key;
+};
+
+/** Graphics settings come from UGameUserSettings; this adds audio volumes and key bindings. Saved in GameUserSettings.ini. */
 UCLASS(Config = GameUserSettings, ConfigDoNotCheckDefaults)
 class PUNCHABUNCH_API UPABGameUserSettings : public UGameUserSettings
 {
@@ -40,4 +64,21 @@ public:
 
 	/** Pushes master volume to the audio device and music volume to the running music track. */
 	void ApplyAudio(const UObject* WorldContext) const;
+
+	/** The player's key for an action, or its default. */
+	FKey GetKey(EPABKeyAction Action) const;
+	static FKey GetDefaultKey(EPABKeyAction Action);
+	/**
+	 * Binds Key to Action and saves. An action that already used Key gets Action's old key (swap), so no
+	 * two actions share a key. Fires OnKeyBindingsChanged.
+	 */
+	void SetKey(EPABKeyAction Action, const FKey& Key);
+	/** Fired when key bindings change (SetKey, SetToDefaults): controllers re-map, help texts update. */
+	static FSimpleMulticastDelegate OnKeyBindingsChanged;
+
+	/** Remapped keys; actions not listed use GetDefaultKey. */
+	UPROPERTY(Config) TArray<FPABKeyBinding> KeyBindings;
+
+private:
+	void StoreKey(EPABKeyAction Action, const FKey& Key);
 };

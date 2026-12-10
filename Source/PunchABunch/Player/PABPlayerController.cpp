@@ -5,6 +5,7 @@
 #include "Core/PABAssets.h"
 #include "Core/PABGameInstance.h"
 #include "Core/PABGameMode.h"
+#include "Core/PABGameUserSettings.h"
 #include "Core/PABGameState.h"
 #include "Core/PABLoadingScreen.h"
 #include "Core/PABPlayerState.h"
@@ -30,16 +31,50 @@ APABRider* APABPlayerController::GetRider() const
 	return Cast<APABRider>(GetPawn());
 }
 
-UInputAction* APABPlayerController::MakeAction(const TCHAR* Name, std::initializer_list<FKey> Keys)
+UInputAction* APABPlayerController::MakeAction(const TCHAR* Name)
 {
 	UInputAction* Action = NewObject<UInputAction>(this, Name);
 	Action->ValueType = EInputActionValueType::Boolean;
-	for (const FKey& Key : Keys)
-	{
-		Mapping->MapKey(Action, Key);
-	}
 	Actions.Add(Action);
 	return Action;
+}
+
+void APABPlayerController::ApplyKeyBindings()
+{
+	if (!Mapping)
+	{
+		return;
+	}
+	Mapping->UnmapAll();
+	const UPABGameUserSettings* Settings = UPABGameUserSettings::Get();
+	TSet<FKey> Used;
+	for (int32 i = 0; i < BindableActions.Num(); ++i)
+	{
+		const EPABKeyAction Action = static_cast<EPABKeyAction>(i);
+		const FKey Key = Settings ? Settings->GetKey(Action) : UPABGameUserSettings::GetDefaultKey(Action);
+		Mapping->MapKey(BindableActions[i], Key);
+		Used.Add(Key);
+	}
+	// Fixed keys: Escape opens the menu, 1/2/3 try gadgets in the warm-up. Up arrow and Left Shift stay extra
+	// keys for flying and Spark Burst unless the player bound them to something else.
+	Mapping->MapKey(MenuAction, EKeys::Escape);
+	const FKey GadgetKeys[3] = { EKeys::One, EKeys::Two, EKeys::Three };
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Mapping->MapKey(GadgetActions[i], GadgetKeys[i]);
+	}
+	if (!Used.Contains(EKeys::Up))
+	{
+		Mapping->MapKey(BindableActions[static_cast<int32>(EPABKeyAction::Fly)], EKeys::Up);
+	}
+	if (!Used.Contains(EKeys::LeftShift))
+	{
+		Mapping->MapKey(BindableActions[static_cast<int32>(EPABKeyAction::SparkBurst)], EKeys::LeftShift);
+	}
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = GetLocalPlayer() ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()) : nullptr)
+	{
+		Subsystem->RequestRebuildControlMappings();
+	}
 }
 
 void APABPlayerController::SetupInputComponent()
@@ -48,16 +83,24 @@ void APABPlayerController::SetupInputComponent()
 
 	Mapping = NewObject<UInputMappingContext>(this, TEXT("PAB_Mapping"));
 	Actions.Reset();
-	UInputAction* Accel = MakeAction(TEXT("IA_Accelerate"), { EKeys::W, EKeys::Up });
-	UInputAction* Boost = MakeAction(TEXT("IA_Boost"), { EKeys::SpaceBar, EKeys::LeftShift });
-	UInputAction* Primary = MakeAction(TEXT("IA_Primary"), { EKeys::LeftMouseButton });
-	UInputAction* Secondary = MakeAction(TEXT("IA_Secondary"), { EKeys::RightMouseButton });
-	UInputAction* Start = MakeAction(TEXT("IA_Start"), { EKeys::Enter });
-	UInputAction* Menu = MakeAction(TEXT("IA_Menu"), { EKeys::Escape });
-	UInputAction* Scores = MakeAction(TEXT("IA_Scores"), { EKeys::Tab });
-	UInputAction* G1 = MakeAction(TEXT("IA_Gadget1"), { EKeys::One });
-	UInputAction* G2 = MakeAction(TEXT("IA_Gadget2"), { EKeys::Two });
-	UInputAction* G3 = MakeAction(TEXT("IA_Gadget3"), { EKeys::Three });
+	UInputAction* Accel = MakeAction(TEXT("IA_Accelerate"));
+	UInputAction* Boost = MakeAction(TEXT("IA_Boost"));
+	UInputAction* Primary = MakeAction(TEXT("IA_Primary"));
+	UInputAction* Secondary = MakeAction(TEXT("IA_Secondary"));
+	UInputAction* Scores = MakeAction(TEXT("IA_Scores"));
+	UInputAction* Start = MakeAction(TEXT("IA_Start"));
+	UInputAction* Menu = MakeAction(TEXT("IA_Menu"));
+	UInputAction* G1 = MakeAction(TEXT("IA_Gadget1"));
+	UInputAction* G2 = MakeAction(TEXT("IA_Gadget2"));
+	UInputAction* G3 = MakeAction(TEXT("IA_Gadget3"));
+	// Same order as EPABKeyAction.
+	BindableActions = { Accel, Boost, Primary, Secondary, Scores, Start };
+	check(BindableActions.Num() == static_cast<int32>(EPABKeyAction::Count));
+	MenuAction = Menu;
+	GadgetActions[0] = G1;
+	GadgetActions[1] = G2;
+	GadgetActions[2] = G3;
+	ApplyKeyBindings();
 
 	if (UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(InputComponent))
 	{
@@ -86,6 +129,7 @@ void APABPlayerController::BeginPlay()
 	{
 		return;
 	}
+	KeyBindingsHandle = UPABGameUserSettings::OnKeyBindingsChanged.AddUObject(this, &APABPlayerController::ApplyKeyBindings);
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
 		Subsystem->ClearAllMappings();
@@ -101,6 +145,7 @@ void APABPlayerController::BeginPlay()
 
 void APABPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	UPABGameUserSettings::OnKeyBindingsChanged.Remove(KeyBindingsHandle);
 	// Viewport widgets outlive this controller on seamless travel (e.g. back to the lobby): take the HUD with us.
 	if (HUDWidget)
 	{

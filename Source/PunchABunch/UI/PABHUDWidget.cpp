@@ -4,6 +4,7 @@
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
 #include "Core/PABGameState.h"
+#include "Core/PABGameUserSettings.h"
 #include "Core/PABPlayerState.h"
 #include "Core/PABTuning.h"
 #include "FX/PABAudio.h"
@@ -56,6 +57,37 @@ void UPABHUDWidget::NativeOnInitialized()
 	OutOfBounds->SetRenderOpacity(0.f);
 	PauseMenu->SetVisibility(ESlateVisibility::Collapsed);
 	SetBanner(FString(), FString(), BannerColor);
+}
+
+namespace
+{
+	FString KeyName(EPABKeyAction Action)
+	{
+		const UPABGameUserSettings* S = UPABGameUserSettings::Get();
+		return (S ? S->GetKey(Action) : UPABGameUserSettings::GetDefaultKey(Action)).GetDisplayName().ToString();
+	}
+}
+
+void UPABHUDWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	KeyBindingsHandle = UPABGameUserSettings::OnKeyBindingsChanged.AddUObject(this, &UPABHUDWidget::UpdateControlsHelp);
+	UpdateControlsHelp();
+}
+
+void UPABHUDWidget::NativeDestruct()
+{
+	UPABGameUserSettings::OnKeyBindingsChanged.Remove(KeyBindingsHandle);
+	Super::NativeDestruct();
+}
+
+void UPABHUDWidget::UpdateControlsHelp()
+{
+	if (ControlsHelp)
+	{
+		ControlsHelp->SetText(FText::FromString(FString::Printf(TEXT("Hold %s to fly  -  Mouse steer  -  %s boost  -  %s scores  -  Esc menu"),
+			*KeyName(EPABKeyAction::Fly), *KeyName(EPABKeyAction::SparkBurst), *KeyName(EPABKeyAction::Scoreboard))));
+	}
 }
 
 void UPABHUDWidget::SetBanner(const FString& Big, const FString& Small, const FLinearColor& Color)
@@ -259,7 +291,7 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	{
 		const bool bHost = MyPS && MyPS->bIsHost;
 		SetBanner(GS->ArenaName,
-			bHost ? FString::Printf(TEXT("Lobby - %d wizard(s). Press ENTER to start the match.  Keys 1/2/3 try gadgets."), Players.Num())
+			bHost ? FString::Printf(TEXT("Lobby - %d wizard(s). Press %s to start the match.  Keys 1/2/3 try gadgets."), Players.Num(), *KeyName(EPABKeyAction::StartMatch).ToUpper())
 			      : FString::Printf(TEXT("Lobby - %d wizard(s). Warm up while the host starts the match!"), Players.Num()),
 			BannerColor);
 		break;

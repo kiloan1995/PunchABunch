@@ -13,7 +13,7 @@ class UWidgetSwitcher;
 
 /**
  * Graphics & audio settings (WBP_PAB_Options). Used by the main menu, the lobby and the pause menu.
- * The tabs switch the Pages switcher: 0 Video, 1 Quality, 2 Audio.
+ * The tabs switch the Pages switcher: 0 Video, 1 Quality, 2 Audio, 3 Controls (WBP_PAB_KeyBinding rows).
  */
 UCLASS(Abstract)
 class PUNCHABUNCH_API UPABOptionsWidget : public UUserWidget
@@ -34,6 +34,7 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabVideo;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabQuality;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabAudio;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabControls;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UTextBlock> Status;
 
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> WindowMode;

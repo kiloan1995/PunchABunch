@@ -4,6 +4,7 @@
 #include "Animation/WidgetAnimation.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
+#include "Components/InputKeySelector.h"
 #include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/Slider.h"
@@ -266,4 +267,68 @@ void UPABPlaque::SetCaption(const FText& InCaption)
 {
 	Caption = InCaption;
 	Label->SetText(Caption);
+}
+
+// ------------------------------------------------------------------------------- Key binding
+
+void UPABKeyBindingRow::NativePreConstruct()
+{
+	Super::NativePreConstruct();
+	if (CaptionText)
+	{
+		CaptionText->SetText(Caption);
+	}
+	if (IsDesignTime())
+	{
+		TGuardValue<bool> Guard(bShowingKey, true);
+		KeySelector->SetSelectedKey(FInputChord(UPABGameUserSettings::GetDefaultKey(Action)));
+	}
+}
+
+void UPABKeyBindingRow::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	KeySelector->OnKeySelected.AddUniqueDynamic(this, &UPABKeyBindingRow::HandleKeySelected);
+}
+
+void UPABKeyBindingRow::NativeConstruct()
+{
+	Super::NativeConstruct();
+	BindingsHandle = UPABGameUserSettings::OnKeyBindingsChanged.AddUObject(this, &UPABKeyBindingRow::Refresh);
+	Refresh();
+}
+
+void UPABKeyBindingRow::NativeDestruct()
+{
+	UPABGameUserSettings::OnKeyBindingsChanged.Remove(BindingsHandle);
+	Super::NativeDestruct();
+}
+
+void UPABKeyBindingRow::Refresh()
+{
+	if (const UPABGameUserSettings* S = UPABGameUserSettings::Get())
+	{
+		// SetSelectedKey fires OnKeySelected too: don't treat showing the key as the player choosing it.
+		TGuardValue<bool> Guard(bShowingKey, true);
+		KeySelector->SetSelectedKey(FInputChord(S->GetKey(Action)));
+	}
+}
+
+void UPABKeyBindingRow::HandleKeySelected(FInputChord SelectedKey)
+{
+	if (bShowingKey)
+	{
+		return;
+	}
+	UPABGameUserSettings* S = UPABGameUserSettings::Get();
+	const FKey& Key = SelectedKey.Key;
+	// Buttons only: no axes (mouse movement, wheel as axis) and not the menu key.
+	const bool bUsable = Key.IsValid() && !Key.IsAxis1D() && !Key.IsAxis2D() && !Key.IsAxis3D() && Key != EKeys::Escape;
+	if (S && bUsable && Key != S->GetKey(Action))
+	{
+		PABAudio::Play(this, EPABSfx::Click, 0.8f, 0.03f);
+		S->SetKey(Action, Key); // broadcasts: every row (this one too) refreshes
+		return;
+	}
+	Refresh();
 }

@@ -62,6 +62,65 @@ void UPABGameUserSettings::SetToDefaults()
 	MasterVolume = 1.f;
 	MusicVolume = 0.6f;
 	SfxVolume = 0.9f;
+	if (KeyBindings.Num() > 0)
+	{
+		KeyBindings.Reset();
+		OnKeyBindingsChanged.Broadcast();
+	}
+}
+
+FSimpleMulticastDelegate UPABGameUserSettings::OnKeyBindingsChanged;
+
+FKey UPABGameUserSettings::GetDefaultKey(EPABKeyAction Action)
+{
+	switch (Action)
+	{
+	case EPABKeyAction::Fly:        return EKeys::W;
+	case EPABKeyAction::SparkBurst: return EKeys::SpaceBar;
+	case EPABKeyAction::Gadget:     return EKeys::LeftMouseButton;
+	case EPABKeyAction::GadgetAlt:  return EKeys::RightMouseButton;
+	case EPABKeyAction::Scoreboard: return EKeys::Tab;
+	case EPABKeyAction::StartMatch: return EKeys::Enter;
+	default:                        return EKeys::Invalid;
+	}
+}
+
+FKey UPABGameUserSettings::GetKey(EPABKeyAction Action) const
+{
+	const FPABKeyBinding* Binding = KeyBindings.FindByPredicate([Action](const FPABKeyBinding& B) { return B.Action == Action; });
+	return Binding && Binding->Key.IsValid() ? Binding->Key : GetDefaultKey(Action);
+}
+
+void UPABGameUserSettings::StoreKey(EPABKeyAction Action, const FKey& Key)
+{
+	if (FPABKeyBinding* Binding = KeyBindings.FindByPredicate([Action](const FPABKeyBinding& B) { return B.Action == Action; }))
+	{
+		Binding->Key = Key;
+	}
+	else
+	{
+		KeyBindings.Add({ Action, Key });
+	}
+}
+
+void UPABGameUserSettings::SetKey(EPABKeyAction Action, const FKey& Key)
+{
+	const FKey Old = GetKey(Action);
+	if (!Key.IsValid() || Key == Old)
+	{
+		return;
+	}
+	for (int32 i = 0; i < static_cast<int32>(EPABKeyAction::Count); ++i)
+	{
+		const EPABKeyAction Other = static_cast<EPABKeyAction>(i);
+		if (Other != Action && GetKey(Other) == Key)
+		{
+			StoreKey(Other, Old);
+		}
+	}
+	StoreKey(Action, Key);
+	SaveSettings();
+	OnKeyBindingsChanged.Broadcast();
 }
 
 void UPABGameUserSettings::ApplyNonResolutionSettings()

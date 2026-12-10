@@ -24,6 +24,7 @@ void UPABOptionsWidget::NativeOnInitialized()
 	TabVideo->OnClickedNative.AddWeakLambda(this, [this]() { ShowTab(0); });
 	TabQuality->OnClickedNative.AddWeakLambda(this, [this]() { ShowTab(1); });
 	TabAudio->OnClickedNative.AddWeakLambda(this, [this]() { ShowTab(2); });
+	TabControls->OnClickedNative.AddWeakLambda(this, [this]() { ShowTab(3); });
 
 	// ---------------- Video ----------------
 	WindowMode->SetOptions({ TEXT("Fullscreen"), TEXT("Borderless"), TEXT("Windowed") }, 0);
@@ -90,7 +91,7 @@ void UPABOptionsWidget::NativeOnInitialized()
 
 	int32 StartTab = 0;
 	FParse::Value(FCommandLine::Get(), TEXT("PABOptionsTab="), StartTab); // test helper
-	ShowTab(FMath::Clamp(StartTab, 0, 2));
+	ShowTab(FMath::Clamp(StartTab, 0, 3));
 	Refresh();
 }
 
@@ -100,6 +101,7 @@ void UPABOptionsWidget::ShowTab(int32 Tab)
 	TabVideo->SetKind(Tab == 0 ? EPABButtonKind::Primary : EPABButtonKind::Secondary);
 	TabQuality->SetKind(Tab == 1 ? EPABButtonKind::Primary : EPABButtonKind::Secondary);
 	TabAudio->SetKind(Tab == 2 ? EPABButtonKind::Primary : EPABButtonKind::Secondary);
+	TabControls->SetKind(Tab == 3 ? EPABButtonKind::Primary : EPABButtonKind::Secondary);
 	Status->SetText(FText::GetEmpty());
 }
 

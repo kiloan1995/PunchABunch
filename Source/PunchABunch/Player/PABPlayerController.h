@@ -61,7 +61,15 @@ private:
 	void OnGadget2() { ServerSetLobbyGadget(EPABGadget::Glove); }
 	void OnGadget3() { ServerSetLobbyGadget(EPABGadget::Lance); }
 
-	UInputAction* MakeAction(const TCHAR* Name, std::initializer_list<FKey> Keys);
+	UInputAction* MakeAction(const TCHAR* Name);
+	/** (Re)maps every action to its key: remappable ones from UPABGameUserSettings, the rest fixed. */
+	void ApplyKeyBindings();
+
+	/** Remappable actions, indexed by EPABKeyAction. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> BindableActions;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MenuAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> GadgetActions[3];
+	FDelegateHandle KeyBindingsHandle;
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> Actions;
