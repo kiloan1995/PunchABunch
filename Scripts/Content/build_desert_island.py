@@ -319,6 +319,7 @@ def top_sample(x, y, t):
         bowl = WATER_Z + 8.0 - (LAKE_DEPTH + 8.0) * (1.0 - smoothstep(0.45, 1.06, dn))
         h = min(h, bowl)
         wet = max(wet, 1.0 - smoothstep(0.98, 1.3, dn))
+        wet = max(wet, 0.5 * (1.0 - smoothstep(1.25, 2.4, dn)))          # damp, darker ground around the oasis
         stones = max(stones, 0.85 * (1.0 - smoothstep(0.6, 0.98, dn)))
         rock *= smoothstep(1.2, 2.0, dn)
 
@@ -335,6 +336,7 @@ def top_sample(x, y, t):
         if bed_h + rise < h:
             h = bed_h + rise
         wet = max(wet, 1.0 - smoothstep(hw * 0.95, hw * 1.5, d))
+        wet = max(wet, 0.4 * (1.0 - smoothstep(hw * 1.5, hw * 3.2, d)))   # damp banks
         stones = max(stones, 0.75 * (1.0 - smoothstep(hw * 0.5, hw * 0.85, d)))
         bank = 1.0 - smoothstep(hw * 1.2, hw * 2.6, d)
         rock = max(rock, bank * smoothstep(0.05, 0.3, s) * (1.0 - stones))
