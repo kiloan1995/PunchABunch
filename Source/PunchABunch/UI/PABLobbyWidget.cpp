@@ -71,7 +71,6 @@ void UPABLobbyWidget::NativeOnInitialized()
 	FillRows(ClientPlayerList, ClientRowClass, ClientRows);
 	HostLayer->SetVisibility(ESlateVisibility::Collapsed);
 	ClientLayer->SetVisibility(ESlateVisibility::Collapsed);
-	SetTip(0);
 
 	Options->OnBack = [this]() { ShowOptions(false); };
 	ApplyOptions(false);
@@ -124,14 +123,6 @@ void UPABLobbyWidget::ApplyOptions(bool bShow)
 	{
 		Options->Refresh();
 	}
-}
-
-void UPABLobbyWidget::SetTip(int32 Index)
-{
-	TipIndex = Index;
-	const FText Tip = Tips.IsValidIndex(Index) ? Tips[Index] : FText::GetEmpty();
-	HostTip->SetText(Tip);
-	ClientTip->SetText(Tip);
 }
 
 void UPABLobbyWidget::UpdateLobby()
@@ -189,7 +180,6 @@ void UPABLobbyWidget::UpdateLobby()
 		SetThumbnail(ClientThumb, Thumb);
 	}
 	const int32 Rounds = FMath::Max(1, S.Rounds);
-	UTextBlock* StatusText = bHost ? HostStatus : ClientStatus;
 	if (bHost)
 	{
 		ArenaValue->SetText(FText::FromString(bFixedArena ? ArenaName : FString(TEXT("Random order"))));
@@ -204,10 +194,6 @@ void UPABLobbyWidget::UpdateLobby()
 
 		StartButton->SetButtonEnabled(Waiting == 0 && !GS->bStarting);
 		StartButton->SetCaption(GS->bStarting ? TEXT("Flying off...") : TEXT("Start Game"));
-		StatusText->SetText(FText::FromString(GS->bStarting ? TEXT("Flying off to the arena...")
-			: Waiting > 0 ? FString::Printf(TEXT("Waiting for %d wizard%s to get ready..."), Waiting, Waiting == 1 ? TEXT("") : TEXT("s"))
-			: Players.Num() < 2 ? TEXT("Waiting for players...")
-			: TEXT("Everyone is ready!")));
 	}
 	else
 	{
@@ -220,16 +206,5 @@ void UPABLobbyWidget::UpdateLobby()
 			ReadyButton->SetKind(Me->bReady ? EPABButtonKind::Secondary : EPABButtonKind::Primary);
 			ReadyButton->SetCaption(Me->bReady ? TEXT("Not ready") : TEXT("I'm ready!"));
 		}
-		StatusText->SetText(FText::FromString(GS->bStarting ? TEXT("Flying off to the arena...")
-			: Me->bReady ? TEXT("Waiting for the host to start...")
-			: TEXT("Get ready, wizard!")));
-	}
-
-	// Rotating tips
-	TipTimer += GetWorld()->GetDeltaSeconds();
-	if (TipTimer > TipInterval && Tips.Num() > 0)
-	{
-		TipTimer = 0.f;
-		SetTip((TipIndex + 1) % Tips.Num());
 	}
 }

@@ -41,13 +41,6 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby")
 	TObjectPtr<UTexture2D> RandomArenaThumbnail;
 
-	/** Lines the status chip cycles through. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby")
-	TArray<FText> Tips;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby", meta = (ClampMin = 1))
-	float TipInterval = 7.f;
-
 protected:
 	virtual void NativeOnInitialized() override;
 
@@ -74,8 +67,6 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostPlayersHeading;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPanelWidget> HostPlayerList;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> StartButton;
-	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostStatus;
-	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostTip;
 
 	// Client layout
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABButton> ReadyButton;
@@ -92,8 +83,6 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientSpeedValue;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABPlaque> ClientPlayersPlaque;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPanelWidget> ClientPlayerList;
-	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientStatus;
-	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientTip;
 
 private:
 	static constexpr int32 MaxRows = 8;
@@ -104,13 +93,10 @@ private:
 	/** Fades between the lobby and the settings screen. */
 	void ShowOptions(bool bShow);
 	void ApplyOptions(bool bShow);
-	void SetTip(int32 Index);
 	APABLobbyPlayerController* GetPC() const;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UPABLobbyPlayerRow>> HostRows;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPABLobbyPlayerRow>> ClientRows;
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> ShownThumb;
 	bool bLastReady = false;
-	int32 TipIndex = 0;
-	float TipTimer = 0.f;
 };
