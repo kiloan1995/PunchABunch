@@ -12,7 +12,12 @@ class PUNCHABUNCH_API UPABGameUserSettings : public UGameUserSettings
 	GENERATED_BODY()
 
 public:
+	UPABGameUserSettings(const FObjectInitializer& ObjectInitializer);
+
 	static UPABGameUserSettings* Get();
+
+	/** Frame limit for new installs and "Reset to Defaults". */
+	static constexpr float DefaultFrameRateLimit = 60.f;
 
 	virtual void SetToDefaults() override;
 

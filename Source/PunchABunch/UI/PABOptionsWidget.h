@@ -33,6 +33,7 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UWidgetSwitcher> Pages;
 	UPROPERTY(Transient) TObjectPtr<UPABButton> TabGraphics;
+	UPROPERTY(Transient) TObjectPtr<UPABButton> TabQuality;
 	UPROPERTY(Transient) TObjectPtr<UPABButton> TabAudio;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> Status;
 	UPROPERTY(Transient) TObjectPtr<UPABSlider> MasterSlider;
@@ -44,7 +45,13 @@ private:
 
 	TSharedPtr<FPABSelector> WindowMode;
 	TSharedPtr<FPABSelector> Resolution;
+	/** Overall preset: Low..Cinematic, or Custom when the groups below differ. */
 	TSharedPtr<FPABSelector> Quality;
+	TSharedPtr<FPABSelector> MeshQuality;    // view distance scalability group (mesh LOD and draw distances)
+	TSharedPtr<FPABSelector> TextureQuality;
+	TSharedPtr<FPABSelector> ShadingQuality;
+	/** Sets the preset selector to the common level of the groups, or Custom. */
+	void SyncPresetFromGroups();
 	TSharedPtr<FPABSelector> VSync;
 	TSharedPtr<FPABSelector> FrameLimit;
 

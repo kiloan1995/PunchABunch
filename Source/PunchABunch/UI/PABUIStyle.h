@@ -50,6 +50,12 @@ namespace PABUI
 	/** Brush from a UI texture. Margin > 0 draws it as a 9-slice box. */
 	PUNCHABUNCH_API FSlateBrush TexBrush(const TCHAR* Name, const FVector2D& Size, const FMargin& Margin = FMargin(0.f), const FLinearColor& Tint = FLinearColor::White);
 	PUNCHABUNCH_API FButtonStyle ButtonStyle(EPABButton Kind);
+	/** Padding that keeps a button's caption inside its painted face. */
+	PUNCHABUNCH_API FMargin ButtonContentPadding(EPABButton Kind);
+	/** Button / chip content: the pointed side nubs (separate textures, never stretched) around the padded content. */
+	/** Makes a button's content slot fill the whole button with no padding. */
+	PUNCHABUNCH_API void FillButton(class UPanelSlot* Slot);
+	PUNCHABUNCH_API UWidget* WithNubs(UWidgetTree* Tree, UWidget* Content, EPABButton Kind, const FMargin& ContentPadding);
 	/** Gold arrow button style (Dir < 0 points left). */
 	PUNCHABUNCH_API FButtonStyle ArrowStyle(int32 Dir);
 	/** Small square plum button for a lone icon (the back button next to a plaque). */
@@ -66,7 +72,7 @@ namespace PABUI
 	/** Ornate night panel with a gold frame and corner studs. */
 	PUNCHABUNCH_API UBorder* Panel(UWidgetTree* Tree, float Padding = 26.f);
 	/** Winged violet-and-gold title plaque with a star crest on top (styles_menu_03 "Lobby" / "Settings"). */
-	PUNCHABUNCH_API UWidget* Plaque(UWidgetTree* Tree, const FString& Caption, int32 Size = 40, UTextBlock** OutText = nullptr);
+	PUNCHABUNCH_API UWidget* Plaque(UWidgetTree* Tree, const FString& Caption, int32 Size = 40, UTextBlock** OutText = nullptr, float MinWidth = 0.f, float Scale = 1.f);
 	/** Gold scroll ribbon with dark lettering (the subtitle under the game title). */
 	PUNCHABUNCH_API UWidget* Ribbon(UWidgetTree* Tree, const FString& Caption, int32 Size = 26);
 	/** Small dark pill with an icon and a line of text (the "A magical challenge awaits!" tag). */
@@ -96,17 +102,18 @@ class PUNCHABUNCH_API UPABButton : public UButton
 public:
 	TFunction<void()> OnClickedNative;
 	UTextBlock* Label = nullptr;
+	EPABButton Kind = EPABButton::Secondary;
 
 	/** Caption button; IconTex (e.g. TEXT("T_UI_IconGear")) puts a gold icon left of the caption. */
 	static UPABButton* Make(UWidgetTree* Tree, const FString& Caption, int32 FontSize, EPABButton Kind, TFunction<void()> OnClick, const TCHAR* IconTex = nullptr);
 	/** Gold arrow button (Dir < 0 = left). */
 	static UPABButton* MakeArrow(UWidgetTree* Tree, int32 Dir, TFunction<void()> OnClick);
 	/** Square button with only an icon. */
-	static UPABButton* MakeIcon(UWidgetTree* Tree, const TCHAR* IconTex, TFunction<void()> OnClick);
+	static UPABButton* MakeIcon(UWidgetTree* Tree, const TCHAR* IconTex, TFunction<void()> OnClick, float IconSize = 40.f);
 	/** Pill tab button; switch looks with SetStyle(PABUI::TabStyle(bSelected)). */
 	static UPABButton* MakeTab(UWidgetTree* Tree, const FString& Caption, int32 FontSize, TFunction<void()> OnClick);
 	void SetCaption(const FString& Caption);
-	void SetKind(EPABButton Kind);
+	void SetKind(EPABButton InKind);
 
 	UFUNCTION() void HandleClicked();
 	UFUNCTION() void HandleHovered();
@@ -146,7 +153,8 @@ struct PUNCHABUNCH_API FPABSelector
 	UHorizontalBox* Root = nullptr;
 
 	/** Builds the widgets; the selector must outlive them (keep it in a TSharedPtr). */
-	static TSharedRef<FPABSelector> Make(UWidgetTree* Tree, const TArray<FString>& InOptions, int32 InIndex, float ValueWidth, TFunction<void(int32)> InOnChanged);
+	static TSharedRef<FPABSelector> Make(UWidgetTree* Tree, const TArray<FString>& InOptions, int32 InIndex, float ValueWidth, TFunction<void(int32)> InOnChanged,
+		float Height = 42.f, int32 FontSize = 19);
 	void Step(int32 Dir);
 	void SetIndex(int32 NewIndex, bool bNotify);
 	void SetEnabled(bool bEnabled);

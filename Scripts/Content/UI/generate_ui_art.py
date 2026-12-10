@@ -1,12 +1,20 @@
 """
-Punch A Bunch - procedural UI art (matches Artboard/styles_menu_01 + styles_menu_02).
+Punch A Bunch - procedural UI art (matches Artboard/styles_menu_01, 02 and 03).
 
-Paints the menu textures with PIL/numpy: chamfered purple buttons with bevelled gold frames,
-an ornate night panel, a title plaque with stars, a gold ribbon, gold arrows, sparkles and icons.
+Paints the menu textures with PIL/numpy in the artboards' hand-painted night-academy look:
+  - buttons: chamfered frames (glowing gold for primary, worn rose-copper for secondary) with curled
+    thorn claws on every corner, a painterly violet face, bevel highlights and an inner light line.
+    The pointed side nubs are separate textures (T_UI_Nub*) so the 9-slice never stretches them.
+  - panel: dark violet with a thin copper frame and thorn-curl corners.
+  - plaque: winged title plate with swept blades; crest (star) and pendant (diamond) are separate.
+  - ribbon, tabs, rows, rank medallions, slider, sparkles, icons.
 Output: Scripts/Content/UI/Textures/*.png (imported by import_ui_art.py into /Game/PAB/UI).
 
 Run with a normal Python (needs pillow + numpy):  python Scripts/Content/UI/generate_ui_art.py
-Every shape is drawn at SS x resolution and downsampled for clean anti-aliasing.
+Shapes are drawn at SS x the texture resolution and downsampled for clean anti-aliasing.
+Coordinates are in 2x UMG units. 9-slice textures (buttons, panel, plaque, ribbon, tabs, rows, fields) are saved
+at 1 texel = 1 UMG unit because Slate sizes box-brush borders from the real texture size; images (icons, nubs,
+crest, sparkles, badges) are saved at 2x for sharpness, since their ImageSize sets the drawn size.
 """
 import math
 import os
@@ -15,7 +23,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Textures")
-SS = 4  # supersampling
+SS = 3  # supersampling
 
 
 def hexc(h, a=1.0):
@@ -24,22 +32,39 @@ def hexc(h, a=1.0):
 
 
 # Palette (sRGB), sampled from the artboards
-GOLD_HI = hexc("#fff1b8")
-GOLD_LT = hexc("#ffd772")
-GOLD = hexc("#f2ad3c")
-GOLD_DK = hexc("#a8611c")
-OUTLINE = hexc("#22092e")
-P_TOP = hexc("#c98bff")
-P_MID = hexc("#8b3fe6")
-P_BOT = hexc("#5a1cb4")
-S_TOP = hexc("#553088")
-S_BOT = hexc("#2c1654")
-BRONZE_LT = hexc("#e8b860")
-BRONZE_DK = hexc("#7a4a22")
-PANEL_TOP = hexc("#2f1a5e")
-PANEL_BOT = hexc("#170c36")
-WOOD_LT = hexc("#8a5a7a")
-WOOD_DK = hexc("#4a2848")
+GOLD_HI = hexc("#fff4c4")
+GOLD_LT = hexc("#ffd36e")
+GOLD = hexc("#f4a63e")
+GOLD_DK = hexc("#a4521c")
+GOLD_GLOW = hexc("#ff9e3a")
+OUTLINE = hexc("#1e0820")
+
+COPPER_HI = hexc("#f4c0a4")
+COPPER_LT = hexc("#d48e78")
+COPPER = hexc("#9a5268")
+COPPER_DK = hexc("#4c1f42")
+
+P_TOP = hexc("#b85cf2")
+P_MID = hexc("#9634e0")
+P_BOT = hexc("#6e1ec4")
+S_TOP = hexc("#64368e")
+S_BOT = hexc("#45215f")
+PANEL_TOP = hexc("#33224f")
+PANEL_BOT = hexc("#261839")
+
+
+class Metal:
+    def __init__(self, hi, lt, mid, dk):
+        self.hi, self.lt, self.mid, self.dk = hi, lt, mid, dk
+
+
+GOLDM = Metal(GOLD_HI, GOLD_LT, GOLD, GOLD_DK)
+HOTGOLDM = Metal(hexc("#fff2b8"), hexc("#ffc85c"), hexc("#ff9632"), hexc("#bc5418"))  # glowing primary frame
+COPPERM = Metal(COPPER_HI, COPPER_LT, COPPER, COPPER_DK)
+GREYM = Metal(hexc("#d8d2e0"), hexc("#9e96ac"), hexc("#6a6278"), hexc("#3a3446"))
+SILVERM = Metal(hexc("#ffffff"), hexc("#dfe2ee"), hexc("#a8acc0"), hexc("#5c6078"))
+BRONZEM = Metal(hexc("#ffd8b0"), hexc("#e49a5c"), hexc("#b8642e"), hexc("#6a2c12"))
+VIOLETM = Metal(hexc("#e2c4ff"), hexc("#a66cf0"), hexc("#7434d0"), hexc("#3a1680"))
 
 
 # ------------------------------------------------------------------------------------ canvas
@@ -49,12 +74,18 @@ class Canvas:
         self.w, self.h = w, h
         self.W, self.H = w * SS, h * SS
         self.px = np.zeros((self.H, self.W, 4), dtype=np.float64)
+        self._yy = None
+        self._xx = None
 
     def yy(self):
-        return np.repeat(np.arange(self.H, dtype=np.float64)[:, None], self.W, axis=1) / SS
+        if self._yy is None:
+            self._yy = np.repeat(np.arange(self.H, dtype=np.float64)[:, None], self.W, axis=1) / SS
+        return self._yy
 
     def xx(self):
-        return np.repeat(np.arange(self.W, dtype=np.float64)[None, :], self.H, axis=0) / SS
+        if self._xx is None:
+            self._xx = np.repeat(np.arange(self.W, dtype=np.float64)[None, :], self.H, axis=0) / SS
+        return self._xx
 
     def mask_poly(self, pts):
         img = Image.new("L", (self.W, self.H), 0)
@@ -71,6 +102,11 @@ class Canvas:
         ImageDraw.Draw(img).rounded_rectangle([x0 * SS, y0 * SS, x1 * SS, y1 * SS], radius=r * SS, fill=255)
         return np.asarray(img, dtype=np.float64) / 255.0
 
+    def mask_line(self, pts, width):
+        img = Image.new("L", (self.W, self.H), 0)
+        ImageDraw.Draw(img).line([(x * SS, y * SS) for x, y in pts], fill=255, width=max(1, int(width * SS)), joint="curve")
+        return np.asarray(img, dtype=np.float64) / 255.0
+
     def paint(self, mask, color, alpha=1.0):
         """color: (4,) rgba or (H, W, 4) array. Straight-alpha 'over'."""
         col = np.asarray(color, dtype=np.float64)
@@ -83,8 +119,22 @@ class Canvas:
         self.px[..., :3] = (col[..., :3] * a + self.px[..., :3] * dst_a * (1 - a)) / safe
         self.px[..., 3:4] = out_a
 
+    def paint_under(self, mask, color, alpha=1.0):
+        """Paint behind what is already there (glows, shadows)."""
+        col = np.asarray(color, dtype=np.float64)
+        if col.ndim == 1:
+            col = np.broadcast_to(col, self.px.shape)
+        # glows fade out before the texture border so they never show a hard edge
+        edge = np.minimum(np.minimum(self.xx(), self.w - self.xx()), np.minimum(self.yy(), self.h - self.yy()))
+        mask = mask * np.clip(edge / max(min(self.w, self.h) * 0.12, 3.0), 0, 1) ** 1.5
+        src_a = np.clip(mask * alpha * col[..., 3], 0, 1)[..., None]
+        top_a = self.px[..., 3:4]
+        out_a = top_a + src_a * (1 - top_a)
+        safe = np.where(out_a > 1e-6, out_a, 1)
+        self.px[..., :3] = (self.px[..., :3] * top_a + col[..., :3] * src_a * (1 - top_a)) / safe
+        self.px[..., 3:4] = out_a
+
     def vgrad(self, stops, y0, y1):
-        """Vertical gradient between y0..y1 (unscaled px). stops: [(t, rgba), ...]."""
         t = np.clip((self.yy() - y0) / max(y1 - y0, 1e-6), 0, 1)
         out = np.zeros(self.px.shape)
         ts = [s[0] for s in stops]
@@ -92,9 +142,11 @@ class Canvas:
             out[..., c] = np.interp(t, ts, [s[1][c] for s in stops])
         return out
 
-    def save(self, name):
+    def save(self, name, scale=1.0):
+        """scale 0.5 for 9-slice textures: Slate sizes a box brush's borders from the texture's real pixel size
+        (not the brush ImageSize), so those must be saved at 1 texel = 1 UMG unit."""
         img = Image.fromarray((np.clip(self.px, 0, 1) * 255).astype(np.uint8), "RGBA")
-        img = img.resize((self.w, self.h), Image.LANCZOS)
+        img = img.resize((max(1, round(self.w * scale)), max(1, round(self.h * scale))), Image.LANCZOS)
         os.makedirs(OUT, exist_ok=True)
         img.save(os.path.join(OUT, name + ".png"))
         print("wrote", name, self.w, self.h)
@@ -106,28 +158,54 @@ def blur(mask, radius):
 
 
 def dilate(mask, radius):
-    """Soft dilation: blur then re-threshold, good enough for outlines."""
-    b = blur(mask, radius * 0.6)
-    return np.clip(b * 3.0, 0, 1)
+    img = Image.fromarray((np.clip(mask, 0, 1) * 255).astype(np.uint8), "L")
+    size = max(3, int(radius * SS * 2) | 1)
+    return np.asarray(img.filter(ImageFilter.MaxFilter(size)), dtype=np.float64) / 255.0
+
+
+def erode(mask, radius):
+    img = Image.fromarray((np.clip(mask, 0, 1) * 255).astype(np.uint8), "L")
+    size = max(3, int(radius * SS * 2) | 1)
+    return np.asarray(img.filter(ImageFilter.MinFilter(size)), dtype=np.float64) / 255.0
+
+
+def shift(mask, dx, dy):
+    """Move a mask by (dx, dy) texture pixels, filling with zero."""
+    out = np.zeros_like(mask)
+    ix, iy = int(round(dx * SS)), int(round(dy * SS))
+    H, W = mask.shape
+    xs0, xs1 = max(0, -ix), min(W, W - ix)
+    ys0, ys1 = max(0, -iy), min(H, H - iy)
+    out[ys0 + iy:ys1 + iy, xs0 + ix:xs1 + ix] = mask[ys0:ys1, xs0:xs1]
+    return out
+
+
+def noise(cv, cell, seed, stretch=1.0):
+    """Smooth value noise in [-0.5, 0.5]. stretch > 1 elongates it horizontally (brush strokes)."""
+    rng = np.random.default_rng(seed)
+    gw = max(2, int(cv.W / (cell * SS * stretch)) + 2)
+    gh = max(2, int(cv.H / (cell * SS)) + 2)
+    small = (rng.random((gh, gw)) * 255).astype(np.uint8)
+    img = Image.fromarray(small, "L").resize((cv.W, cv.H), Image.BICUBIC)
+    return np.asarray(img, dtype=np.float64) / 255.0 - 0.5
+
+
+def painterly(cv, color, seed, amp=0.10, cell=10.0):
+    """Modulates a colour field with soft blotches and horizontal strokes (hand-painted look)."""
+    n = noise(cv, cell, seed) * 0.6 + noise(cv, cell * 0.45, seed + 1, stretch=4.0) * 0.4
+    out = np.array(color, dtype=np.float64, copy=True)
+    out[..., :3] = np.clip(out[..., :3] * (1.0 + amp * 2.0 * n[..., None]), 0, 1)
+    return out
 
 
 # ------------------------------------------------------------------------------------ shapes
 
-def octagon(x0, y0, x1, y1, c, nub=0.0):
-    """Chamfered rectangle with optional diamond nubs on the left/right sides (artboard buttons)."""
-    ym = (y0 + y1) * 0.5
-    pts = [(x0 + c, y0), (x1 - c, y0), (x1, y0 + c)]
-    if nub > 0:
-        pts += [(x1, ym - nub), (x1 + nub, ym), (x1, ym + nub)]
-    pts += [(x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c)]
-    if nub > 0:
-        pts += [(x0, ym + nub), (x0 - nub, ym), (x0, ym - nub)]
-    pts += [(x0, y0 + c)]
-    return pts
+def octagon(x0, y0, x1, y1, c):
+    return [(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c), (x0, y0 + c)]
 
 
-def oct_inset(x0, y0, x1, y1, c, nub, d):
-    return octagon(x0 + d, y0 + d, x1 - d, y1 - d, max(c - d * 0.414, 0.5), max(nub - d * 1.4, 0))
+def oct_in(x0, y0, x1, y1, c, d):
+    return octagon(x0 + d, y0 + d, x1 - d, y1 - d, max(c - d * 0.414, 0.5))
 
 
 def star_pts(cx, cy, r_out, r_in, n=5, rot=-90.0):
@@ -143,223 +221,362 @@ def diamond(cx, cy, rx, ry):
     return [(cx, cy - ry), (cx + rx, cy), (cx, cy + ry), (cx - rx, cy)]
 
 
-def gold_fill(cv, y0, y1, bright=1.0):
-    g = cv.vgrad([(0.0, GOLD_HI), (0.35, GOLD_LT), (0.7, GOLD), (1.0, GOLD_DK)], y0, y1)
+def thorn_pts(bx, by, ang, length, width, curl=0.25, steps=14):
+    """Tapered, curled spike from base (bx, by) in direction ang (degrees, 0 = +x, 90 = +y/down)."""
+    a = math.radians(ang)
+    dx, dy = math.cos(a), math.sin(a)
+    px, py = -dy, dx
+    left, right = [], []
+    for i in range(steps + 1):
+        s = i / steps
+        cx = bx + dx * length * s + px * curl * length * s * s
+        cy = by + dy * length * s + py * curl * length * s * s
+        hw = width * 0.5 * (1 - s) ** 1.05
+        left.append((cx + px * hw, cy + py * hw))
+        right.append((cx - px * hw, cy - py * hw))
+    return left + right[::-1]
+
+
+def metal_fill(cv, metal, y0, y1, bright=1.0):
+    g = cv.vgrad([(0.0, metal.hi), (0.28, metal.lt), (0.62, metal.mid), (1.0, metal.dk)], y0, y1)
     g[..., :3] = np.clip(g[..., :3] * bright, 0, 1)
     return g
 
 
-def paint_gold_shape(cv, pts_mask, y0, y1, outline=2.0, shine=True):
-    """Gold object with a dark outline, vertical metal gradient and a soft top shine."""
-    cv.paint(dilate(pts_mask, outline), OUTLINE, 0.9)
-    cv.paint(pts_mask, gold_fill(cv, y0, y1))
-    if shine:
-        top = pts_mask * np.clip(1.0 - (cv.yy() - y0) / max((y1 - y0) * 0.45, 1), 0, 1)
-        cv.paint(top, GOLD_HI, 0.45)
+def bevel(cv, mask, metal, d=1.4, hi=0.75, lo=0.6):
+    """Light top/left edges, dark bottom/right edges of a mask."""
+    lit = np.clip(mask - shift(mask, d * 0.5, d), 0, 1)
+    dark = np.clip(mask - shift(mask, -d * 0.4, -d), 0, 1)
+    cv.paint(lit, metal.hi, hi)
+    cv.paint(dark, metal.dk, lo)
 
 
-def sparkle(cv, cx, cy, r, glow=True, color=GOLD_HI):
-    """Four-point twinkle with glow (the artboard's button-tip stars)."""
-    pts = star_pts(cx, cy, r, r * 0.22, n=4, rot=-90.0)
+def metal_shape(cv, mask, metal, y0, y1, outline=1.6, bright=1.0, seed=0, glints=True):
+    """Chunky painted metal object: dark outline, gradient, bevel, worn blotches and glints."""
+    if outline > 0:
+        cv.paint(dilate(mask, outline), OUTLINE, 0.92)
+    fill = painterly(cv, metal_fill(cv, metal, y0, y1, bright), seed, amp=0.12, cell=6.0)
+    cv.paint(mask, fill)
+    bevel(cv, mask, metal)
+    if glints:
+        cv.paint(mask * np.clip(noise(cv, 3.0, seed + 7, stretch=3.0) * 4.0 - 1.1, 0, 1), metal.hi, 0.55)
+
+
+def thorn(cv, bx, by, ang, length, width, metal, curl=0.25, seed=0, outline=1.4):
+    pts = thorn_pts(bx, by, ang, length, width, curl)
     m = cv.mask_poly(pts)
+    ys = [p[1] for p in pts]
+    metal_shape(cv, m, metal, min(ys) - 1, max(ys) + 1, outline=outline, seed=seed, glints=False)
+    # bright spine highlight on the lit side
+    a = math.radians(ang)
+    ox, oy = -math.sin(a) * width * 0.15, math.cos(a) * width * 0.15
+    hl = cv.mask_poly(thorn_pts(bx + ox - 0.4, by + oy - 0.6, ang, length * 0.85, width * 0.3, curl))
+    cv.paint(hl * m, metal.hi, 0.7)
+
+
+def sparkle(cv, cx, cy, r, glow=True, color=GOLD_HI, glow_col=None):
+    """Four-point twinkle with long rays, a smaller diagonal twinkle and a soft glow."""
     if glow:
-        cv.paint(blur(cv.mask_ellipse(cx - r * 0.7, cy - r * 0.7, cx + r * 0.7, cy + r * 0.7), r * 0.4), hexc("#ffcf6a"), 0.8)
-    cv.paint(dilate(m, 1.2), GOLD_DK, 0.8)
+        cv.paint_under(blur(cv.mask_ellipse(cx - r * 0.3, cy - r * 0.3, cx + r * 0.3, cy + r * 0.3), r * 0.2),
+                       glow_col if glow_col is not None else hexc("#ffbe5a"), 0.85)
+    diag = cv.mask_poly(star_pts(cx, cy, r * 0.42, r * 0.07, n=4, rot=-45.0))
+    cv.paint(diag, GOLD_LT, 0.8)
+    m = cv.mask_poly(star_pts(cx, cy, r, r * 0.13, n=4, rot=-90.0))
+    cv.paint(dilate(m, 0.6), GOLD_DK, 0.45)
     cv.paint(m, color)
-    cv.paint(cv.mask_ellipse(cx - r * 0.18, cy - r * 0.18, cx + r * 0.18, cy + r * 0.18), hexc("#ffffff"), 0.9)
+    cv.paint(blur(cv.mask_ellipse(cx - r * 0.2, cy - r * 0.2, cx + r * 0.2, cy + r * 0.2), r * 0.06), hexc("#ffffff"), 1.0)
+
+
+def corner_claws(cv, x0, y0, x1, y1, c, metal, size, seed=0):
+    """A curled thorn claw out of every chamfered corner plus a small spur on the top/bottom bars."""
+    for sx, sy, base_x, base_y in ((-1, -1, x0 + c * 0.5, y0 + c * 0.5), (1, -1, x1 - c * 0.5, y0 + c * 0.5),
+                                   (-1, 1, x0 + c * 0.5, y1 - c * 0.5), (1, 1, x1 - c * 0.5, y1 - c * 0.5)):
+        # main claw: out of the corner, leaning sideways, curling back towards the bar
+        ang = math.degrees(math.atan2(sy * 0.8, sx * 1.0))
+        curl = -0.22 * sx * sy
+        thorn(cv, base_x, base_y, ang, size * 1.05, size * 0.85, metal, curl=curl, seed=seed)
+        # small spur on the horizontal bar, swept outward
+        spur_x = (x0 + c + size * 0.9) if sx < 0 else (x1 - c - size * 0.9)
+        spur_y = y0 if sy < 0 else y1
+        thorn(cv, spur_x, spur_y, 90 * sy + 40 * sx * sy * -1, size * 0.5, size * 0.38, metal, curl=0.2 * sx * sy, seed=seed + 3)
+        # small stud where the claw meets the frame
+        st = cv.mask_ellipse(base_x - size * 0.2, base_y - size * 0.2, base_x + size * 0.2, base_y + size * 0.2)
+        metal_shape(cv, st, metal, base_y - size * 0.2, base_y + size * 0.2, outline=0.8, glints=False)
 
 
 # ------------------------------------------------------------------------------------ buttons
 
-BTN_W, BTN_H = 512, 144
-BTN_PAD_X, BTN_PAD_Y = 22, 18  # transparent room for glow + nubs
+# Button textures are 2x their UMG size (ButtonSize in PABUIStyle.cpp = 256 x 80).
+BTN_W, BTN_H = 512, 160
+BTN_PAD_X, BTN_PAD_Y = 32, 24  # transparent room for claws and glow (UMG: 16 x 12)
+BTN_CHAMFER = 22
 
 
-def button(name, primary, state, W=BTN_W, H=BTN_H, pad_x=BTN_PAD_X, pad_y=BTN_PAD_Y, nub=9.0):
+def button_frame(cv, x0, y0, x1, y1, c, metal, frame_w, face_stops, seed, glow=None, glow_a=0.0, face_k=1.0,
+                 face_glow=None, claws=True, claw_size=14.0, primary=False):
+    outer = cv.mask_poly(octagon(x0, y0, x1, y1, c))
+    inner = cv.mask_poly(oct_in(x0, y0, x1, y1, c, frame_w))
+    ring = np.clip(outer - inner, 0, 1)
+    iy0, iy1 = y0 + frame_w, y1 - frame_w
+
+    # face
+    fill = cv.vgrad(face_stops, iy0, iy1)
+    fill[..., :3] = np.clip(fill[..., :3] * face_k, 0, 1)
+    fill = painterly(cv, fill, seed, amp=0.09, cell=14.0)
+    cv.paint(inner, fill)
+    if face_glow is not None:
+        cx = (x0 + x1) * 0.5
+        centre = cv.mask_ellipse(cx - (x1 - x0) * 0.36, iy0 + 2, cx + (x1 - x0) * 0.36, iy1 - 2)
+        cv.paint(blur(centre, (iy1 - iy0) * 0.35) * inner, face_glow[0], face_glow[1])
+    # glossy top band and darker bottom inside the face
+    band = inner * np.clip(1 - (cv.yy() - iy0) / ((iy1 - iy0) * 0.42), 0, 1) ** 1.8
+    cv.paint(band, hexc("#ffffff"), 0.16)
+    cv.paint(inner * np.clip((cv.yy() - (iy1 - (iy1 - iy0) * 0.3)) / ((iy1 - iy0) * 0.3), 0, 1), OUTLINE, 0.22)
+    # inner shadow along the frame (primary: a hot pink inner glow instead) + thin light line just inside it
+    if primary:
+        cv.paint(inner * blur(1 - inner, 5.0) * 1.8, hexc("#f4a2ff"), 0.55)
+    else:
+        cv.paint(inner * blur(1 - inner, 3.0) * 1.6, OUTLINE, 0.55)
+    line = np.clip(cv.mask_poly(oct_in(x0, y0, x1, y1, c, frame_w + 3.0)) - cv.mask_poly(oct_in(x0, y0, x1, y1, c, frame_w + 4.6)), 0, 1)
+    cv.paint(line, metal.hi, 0.22)
+
+    # frame
+    cv.paint(np.clip(dilate(outer, 2.4) - inner, 0, 1), OUTLINE, 0.95)
+    frame = painterly(cv, metal_fill(cv, metal, y0, y1, 1.08 if primary else 1.0), seed + 11, amp=0.07, cell=8.0)
+    cv.paint(ring, frame)
+    bevel(cv, ring, metal, d=2.0, hi=0.85, lo=0.6)
+    # long worn glints along the bars
+    cv.paint(ring * np.clip(noise(cv, 6.0, seed + 5, stretch=6.0) * 4.0 - 1.0, 0, 1), metal.hi, 0.55)
+    if primary:
+        # hot inner rim: the artboard's primary frame glows from inside
+        rim = np.clip(cv.mask_poly(oct_in(x0, y0, x1, y1, c, frame_w * 0.35)) - cv.mask_poly(oct_in(x0, y0, x1, y1, c, frame_w * 0.65)), 0, 1)
+        cv.paint(rim, hexc("#fff6c8"), 0.55)
+    # dark groove between frame and face
+    groove = np.clip(inner - erode(inner, 1.2), 0, 1)
+    cv.paint(groove, OUTLINE, 0.8)
+
+    if claws:
+        corner_claws(cv, x0, y0, x1, y1, c, metal, claw_size, seed=seed + 20)
+
+    if glow is not None and glow_a > 0:
+        shape = dilate(outer, 2.0)
+        cv.paint_under(blur(shape, 8.0), glow, min(glow_a * 1.3, 1.0))
+        cv.paint_under(blur(shape, 3.0), glow, min(glow_a, 1.0) * 0.8)
+    return outer
+
+
+def button(name, primary, state, W=BTN_W, H=BTN_H, pad_x=BTN_PAD_X, pad_y=BTN_PAD_Y, c=BTN_CHAMFER, claw=24.0):
     cv = Canvas(W, H)
     x0, y0, x1, y1 = pad_x, pad_y, W - pad_x, H - pad_y
-    h = y1 - y0
-    c = h * 0.2
-    hover = state == "hover"
-    pressed = state == "pressed"
-    disabled = state == "disabled"
-
-    outer = cv.mask_poly(octagon(x0, y0, x1, y1, c, nub))
-    # Outer glow (primary always glows a little; hover glows more)
-    glow_a = (0.55 if primary else 0.0) + (0.55 if hover else 0.0)
-    if glow_a > 0 and not disabled:
-        cv.paint(blur(outer, 7), hexc("#ffb84a") if primary else hexc("#b77cff"), min(glow_a, 1.0))
-    # Dark outline
-    cv.paint(dilate(outer, 2.5), OUTLINE, 0.95)
-
-    # Frame
-    frame_w = 7.0 if primary else 5.0
+    hover, pressed, disabled = state == "hover", state == "pressed", state == "disabled"
+    k = 1.16 if hover else 0.8 if pressed else 1.0
     if disabled:
-        frame = cv.vgrad([(0, hexc("#9b93a8")), (1, hexc("#4c4658"))], y0, y1)
+        metal = GREYM
+        stops = [(0, hexc("#5e5870")), (1, hexc("#36303f"))]
+        glow, glow_a, face_glow = None, 0.0, None
     elif primary:
-        frame = gold_fill(cv, y0, y1, 1.08 if hover else 1.0)
+        metal = HOTGOLDM
+        stops = [(0, P_TOP), (0.5, P_MID), (1, P_BOT)]
+        glow, glow_a = GOLD_GLOW, (1.0 if hover else 0.8)
+        face_glow = (hexc("#e8b0ff"), 0.3)
     else:
-        frame = cv.vgrad([(0, BRONZE_LT), (0.5, hexc("#c08840")), (1, BRONZE_DK)], y0, y1)
-        if hover:
-            frame = gold_fill(cv, y0, y1)
-    cv.paint(outer, frame)
-    # Bevel: light top edge of the frame, dark bottom edge
-    edge_top = outer * np.clip(1 - (cv.yy() - y0) / 3.0, 0, 1)
-    cv.paint(edge_top, hexc("#ffffff"), 0.35 if not disabled else 0.15)
+        metal = GOLDM if hover else COPPERM
+        stops = [(0, S_TOP), (1, S_BOT)]
+        glow, glow_a = (hexc("#c88cff"), 0.45) if hover else (None, 0.0)
+        face_glow = (hexc("#8a58c0"), 0.25)
+    frame_w = 16.0 if primary else 11.0
+    button_frame(cv, x0, y0, x1, y1, c, metal, frame_w, stops, seed=7 if primary else 3, glow=glow, glow_a=glow_a,
+                 face_k=k, face_glow=face_glow, claw_size=claw, primary=primary)
+    cv.save(name, 0.5)
 
-    # Inner groove + fill
-    groove = cv.mask_poly(oct_inset(x0, y0, x1, y1, c, nub, frame_w))
-    cv.paint(groove, OUTLINE, 0.85)
-    inner = cv.mask_poly(oct_inset(x0, y0, x1, y1, c, nub, frame_w + 1.6))
-    iy0, iy1 = y0 + frame_w, y1 - frame_w
-    if disabled:
-        fill = cv.vgrad([(0, hexc("#5a5368")), (1, hexc("#2f2a3a"))], iy0, iy1)
-    elif primary:
-        fill = cv.vgrad([(0, P_TOP), (0.45, P_MID), (1, P_BOT)], iy0, iy1)
-    else:
-        fill = cv.vgrad([(0, S_TOP), (1, S_BOT)], iy0, iy1)
-    k = 1.0
-    if hover:
-        k = 1.18
-    if pressed:
-        k = 0.78
-    fill[..., :3] = np.clip(fill[..., :3] * k, 0, 1)
-    cv.paint(inner, fill)
 
-    # Inner light: glossy top band, centre glow, dark bottom rim
-    if not disabled:
-        band = inner * np.clip(1 - (cv.yy() - iy0) / ((iy1 - iy0) * 0.5), 0, 1) ** 1.6
-        cv.paint(band, hexc("#ffffff"), 0.22 if not pressed else 0.08)
-        cx = (x0 + x1) * 0.5
-        centre = cv.mask_ellipse(cx - (x1 - x0) * 0.32, iy0 + 4, cx + (x1 - x0) * 0.32, iy1 - 4)
-        cv.paint(blur(centre, 20) * inner, hexc("#d9a8ff") if primary else hexc("#6c45a8"), 0.22 if primary else 0.18)
-    rim = inner * np.clip((cv.yy() - (iy1 - 6)) / 6.0, 0, 1)
-    cv.paint(rim, OUTLINE, 0.35)
-
-    # Gold diamond studs on the nubs
-    ym = (y0 + y1) * 0.5
-    if nub > 0:
-        for sx in (x0 - nub * 0.55, x1 + nub * 0.55):
-            d = cv.mask_poly(diamond(sx, ym, 6.5, 8.5))
-            paint_gold_shape(cv, d, ym - 8.5, ym + 8.5, outline=1.4)
+def nub(name, metal, direction, gem=True, W=44, H=80):
+    """Pointed leaf nub on a button's side (left: direction -1): grows out of the frame (its base covers the
+    frame bar 16..20 UMG units in from the button edge) to a point at the button edge. UMG 22 x 40 (PABUI NubSize)."""
+    cv = Canvas(W, H)
+    cy = H * 0.5
+    tip, base = 2.0, W - 1.0
+    if direction > 0:
+        tip, base = W - 2.0, 1.0
+    mid = tip + (base - tip) * 0.5
+    hh = H * 0.2
+    leaf = cv.mask_poly([(tip, cy), (mid, cy - hh), (base, cy - hh * 0.95), (base, cy + hh * 0.95), (mid, cy + hh)])
+    # small thorns above and below, swept outwards
+    length = abs(base - tip) * 0.55
+    bx = base + 8 * direction
+    for vy in (-1, 1):
+        ang = 180 - vy * 38 if direction < 0 else vy * 38
+        thorn(cv, bx, cy + vy * hh * 1.05, ang, length, 7.0, metal, curl=0.25 * vy * -direction, seed=31)
+    metal_shape(cv, leaf, metal, cy - hh, cy + hh, outline=2.0, seed=29)
+    if gem:
+        gx = tip + (base - tip) * 0.45
+        g = cv.mask_poly(diamond(gx, cy, 5.5, 7.5))
+        cv.paint(dilate(g, 0.8), OUTLINE, 0.8)
+        cv.paint(g, cv.vgrad([(0, hexc("#ffffff")), (0.4, hexc("#e8d4ff")), (1, hexc("#8f62c8"))], cy - 7.5, cy + 7.5))
     cv.save(name)
+
+
+def square_button(name, state):
+    cv = Canvas(128, 128)
+    hover, pressed = state == "hover", state == "pressed"
+    k = 1.16 if hover else 0.8 if pressed else 1.0
+    metal = GOLDM if hover else COPPERM
+    glow, glow_a = (hexc("#c88cff"), 0.45) if hover else (None, 0.0)
+    button_frame(cv, 20, 20, 108, 108, 16, metal, 7.0, [(0, S_TOP), (1, S_BOT)], seed=5, glow=glow, glow_a=glow_a,
+                 face_k=k, face_glow=(hexc("#8a58c0"), 0.25), claw_size=18.0)
+    cv.save(name, 0.5)
 
 
 # ------------------------------------------------------------------------------------ panel
 
 def panel():
-    S = 256
+    """Dark violet panel, thin rose-copper frame, thorn-curl corners. 2x UMG size (PanelSize 192)."""
+    S = 384
     cv = Canvas(S, S)
-    m = 10.0
-    c = 18.0
+    m, c, fw = 30.0, 26.0, 8.0
     outer = cv.mask_poly(octagon(m, m, S - m, S - m, c))
-    cv.paint(blur(outer, 6), hexc("#000000"), 0.55)
-    cv.paint(dilate(outer, 2.0), OUTLINE, 0.95)
-    cv.paint(outer, cv.vgrad([(0, BRONZE_LT), (0.5, GOLD), (1, BRONZE_DK)], m, S - m))
-    cv.paint(outer * np.clip(1 - (cv.yy() - m) / 3.0, 0, 1), hexc("#ffffff"), 0.3)
-    cv.paint(cv.mask_poly(oct_inset(m, m, S - m, S - m, c, 0, 5)), OUTLINE, 0.9)
-    inner = cv.mask_poly(oct_inset(m, m, S - m, S - m, c, 0, 6.5))
-    cv.paint(inner, cv.vgrad([(0, PANEL_TOP.copy()), (1, PANEL_BOT.copy())], m, S - m), 0.94)
-    # thin inner gold pin-line
-    pin = cv.mask_poly(oct_inset(m, m, S - m, S - m, c, 0, 12)) - cv.mask_poly(oct_inset(m, m, S - m, S - m, c, 0, 13.4))
-    cv.paint(np.clip(pin, 0, 1), GOLD, 0.45)
-    # corner studs
-    for (sx, sy) in ((m + 5, m + 5), (S - m - 5, m + 5), (m + 5, S - m - 5), (S - m - 5, S - m - 5)):
-        d = cv.mask_poly(diamond(sx, sy, 8, 8))
-        paint_gold_shape(cv, d, sy - 8, sy + 8, outline=1.4)
-    cv.save("T_UI_Panel")
+    inner = cv.mask_poly(oct_in(m, m, S - m, S - m, c, fw))
+    cv.paint(blur(outer, 8), hexc("#05010c"), 0.5)
+    fill = painterly(cv, cv.vgrad([(0, PANEL_TOP), (1, PANEL_BOT)], m, S - m), 41, amp=0.07, cell=26.0)
+    fill[..., 3] = 0.94
+    cv.paint(inner, fill)
+    cv.paint(inner * blur(1 - inner, 5.0) * 1.5, hexc("#0c0418"), 0.6)
+    line = np.clip(cv.mask_poly(oct_in(m, m, S - m, S - m, c, fw + 5)) - cv.mask_poly(oct_in(m, m, S - m, S - m, c, fw + 6.6)), 0, 1)
+    cv.paint(line, COPPER_LT, 0.25)
+    ring = np.clip(outer - inner, 0, 1)
+    cv.paint(np.clip(dilate(outer, 2.2) - inner, 0, 1), OUTLINE, 0.95)
+    cv.paint(ring, painterly(cv, metal_fill(cv, COPPERM, m, m + 40), 43, amp=0.18, cell=6.0))
+    bevel(cv, ring, COPPERM, d=1.8, hi=0.85, lo=0.7)
+    cv.paint(ring * np.clip(noise(cv, 5.0, 44, stretch=4.0) * 4.0 - 0.9, 0, 1), COPPER_HI, 0.6)
+    corner_claws(cv, m, m, S - m, S - m, c, COPPERM, 30.0, seed=45)
+    cv.save("T_UI_Panel", 0.5)
 
 
 # ------------------------------------------------------------------------------------ plaque & ribbon
 
 def plaque():
-    """Winged title plaque (Artboard/styles_menu_03 'Lobby' / 'Settings'): pointed ends with gold flares,
-    violet face, gold frame. The star crest on top is a separate texture (T_UI_Crest) so it does not stretch."""
-    W, H = 768, 176
+    """Winged title plate (Artboard/styles_menu_03 'Lobby' / 'Settings'): pointed ends with swept gold blades,
+    violet face, chunky gold frame. 2x UMG size (PlaqueSize 400 x 104). Crest and pendant are separate."""
+    W, H = 800, 208
     cv = Canvas(W, H)
-    x0, y0, x1, y1 = 16, 30, W - 16, H - 30
+    x0, y0, x1, y1 = 40, 44, W - 40, H - 44
     ym = (y0 + y1) * 0.5
-    run = (y1 - y0) * 0.55
+    run = (y1 - y0) * 0.62
 
     def hexa(d):
-        return [(x0 + run + d * 0.3, y0 + d), (x1 - run - d * 0.3, y0 + d), (x1 - d * 1.9, ym),
-                (x1 - run - d * 0.3, y1 - d), (x0 + run + d * 0.3, y1 - d), (x0 + d * 1.9, ym)]
+        return [(x0 + run + d * 0.35, y0 + d), (x1 - run - d * 0.35, y0 + d), (x1 - d * 1.9, ym),
+                (x1 - run - d * 0.35, y1 - d), (x0 + run + d * 0.35, y1 - d), (x0 + d * 1.9, ym)]
 
     outer = cv.mask_poly(hexa(0))
-    cv.paint(blur(outer, 9), hexc("#ffae3a"), 0.45)
-    # small gold spikes swept outward from the four corners where the slanted ends start
+    inner = cv.mask_poly(hexa(12))
+    # blades behind the plate: a long one swept out of each end corner, a short spike off each bar
     for side in (-1, 1):
-        cx_ = x0 + run if side < 0 else x1 - run
+        ex = x0 + run * 0.55 if side < 0 else x1 - run * 0.55
         for vy in (-1, 1):
-            cy_ = y0 if vy < 0 else y1
-            tip = (cx_ + side * 26, cy_ + vy * 16)
-            f = cv.mask_poly([(cx_ - side * 14, cy_ - vy * 2), tip, (cx_ + side * 4, cy_ + vy * 1 - vy * 14)])
-            paint_gold_shape(cv, f, min(tip[1], cy_) - 2, max(tip[1], cy_) + 2, outline=1.8)
-    cv.paint(dilate(outer, 2.5), OUTLINE, 0.95)
-    cv.paint(outer, gold_fill(cv, y0, y1))
-    cv.paint(outer * np.clip(1 - (cv.yy() - y0) / 3.0, 0, 1), hexc("#ffffff"), 0.4)
-    cv.paint(cv.mask_poly(hexa(6)), OUTLINE, 0.9)
-    face = cv.mask_poly(hexa(7.5))
-    fy0, fy1 = y0 + 7.5, y1 - 7.5
-    cv.paint(face, cv.vgrad([(0, hexc("#8d52d8")), (0.5, hexc("#6330b0")), (1, hexc("#3f1a7c"))], fy0, fy1))
-    cv.paint(face * np.clip(1 - (cv.yy() - fy0) / ((fy1 - fy0) * 0.5), 0, 1) ** 1.5, hexc("#ffffff"), 0.16)
+            ang = 180 - vy * 40 if side < 0 else vy * 40
+            thorn(cv, ex, ym + vy * (y1 - y0) * 0.34, ang, 46, 22, GOLDM, curl=0.3 * vy * side, seed=51, outline=2.2)
+            ang2 = (270 + 30 * side) if vy < 0 else (90 - 30 * side)
+            bx = x0 + run + 30 if side < 0 else x1 - run - 30
+            thorn(cv, bx, y0 + 4 if vy < 0 else y1 - 4, ang2, 22, 12, GOLDM, curl=-0.3 * side * vy, seed=52)
+    # face
+    fy0, fy1 = y0 + 12, y1 - 12
+    face = painterly(cv, cv.vgrad([(0, hexc("#9450e0")), (0.5, hexc("#6a2cc0")), (1, hexc("#45188c"))], fy0, fy1), 53, amp=0.1, cell=16.0)
+    cv.paint(inner, face)
     cx = W * 0.5
-    cv.paint(blur(cv.mask_ellipse(cx - 220, fy0, cx + 220, fy1), 18) * face, hexc("#c58cff"), 0.25)
-    cv.save("T_UI_Plaque")
+    cv.paint(blur(cv.mask_ellipse(cx - 230, fy0, cx + 230, fy1), 20) * inner, hexc("#d29cff"), 0.3)
+    cv.paint(inner * np.clip(1 - (cv.yy() - fy0) / ((fy1 - fy0) * 0.45), 0, 1) ** 1.6, hexc("#ffffff"), 0.15)
+    cv.paint(inner * blur(1 - inner, 4.0) * 1.6, OUTLINE, 0.6)
+    # frame
+    ring = np.clip(outer - inner, 0, 1)
+    cv.paint(np.clip(dilate(outer, 3.0) - inner, 0, 1), OUTLINE, 0.95)
+    cv.paint(ring, painterly(cv, metal_fill(cv, GOLDM, y0, y1), 54, amp=0.16, cell=6.0))
+    bevel(cv, ring, GOLDM, d=2.4, hi=0.85, lo=0.7)
+    cv.paint(ring * np.clip(noise(cv, 5.0, 55, stretch=4.0) * 4.0 - 0.9, 0, 1), GOLD_HI, 0.6)
+    groove = np.clip(cv.mask_poly(hexa(5.5)) - cv.mask_poly(hexa(7.5)), 0, 1)
+    cv.paint(groove, GOLD_DK, 0.7)
+    cv.paint(np.clip(inner - erode(inner, 1.5), 0, 1), OUTLINE, 0.8)
+    # end studs
+    for sx in (x0 + 22, x1 - 22):
+        st = cv.mask_poly(diamond(sx, ym, 9, 12))
+        metal_shape(cv, st, GOLDM, ym - 12, ym + 12, outline=1.2, seed=56)
+    # warm glow around everything
+    shape = np.clip(cv.px[..., 3] * 1.0, 0, 1)
+    cv.paint_under(blur(shape, 12.0), GOLD_GLOW, 0.5)
+    cv.save("T_UI_Plaque", 0.5)
 
 
 def crest():
-    S = 128
-    cv = Canvas(S, S)
-    cv.paint(blur(cv.mask_ellipse(30, 30, 98, 98), 12), hexc("#ffc451"), 0.7)
-    rays = cv.mask_poly(star_pts(64, 66, 60, 8, n=8, rot=-90))
-    cv.paint(rays, GOLD_LT, 0.55)
-    s_ = cv.mask_poly(star_pts(64, 68, 40, 17))
-    paint_gold_shape(cv, s_, 28, 108, outline=2.4)
+    """Star crest on top of the plaque, flanked by two gold curls. UMG 96 x 64."""
+    W, H = 192, 128
+    cv = Canvas(W, H)
+    cx, cy = W * 0.5, 66
+    for side in (-1, 1):
+        thorn(cv, cx + side * 20, cy + 26, -90 + side * 62, 46, 14, GOLDM, curl=0.45 * side, seed=61)
+    cv.paint(cv.mask_poly(star_pts(cx, cy, 60, 5, n=8, rot=-90)), GOLD_LT, 0.45)
+    s = cv.mask_poly(star_pts(cx, cy, 44, 16, n=8, rot=-90))
+    metal_shape(cv, s, GOLDM, cy - 44, cy + 44, outline=2.4, seed=62)
+    core = cv.mask_ellipse(cx - 7, cy - 7, cx + 7, cy + 7)
+    cv.paint(core, GOLD_HI)
+    cv.paint_under(blur(cv.mask_ellipse(cx - 34, cy - 34, cx + 34, cy + 34), 14), hexc("#ffc451"), 0.75)
     cv.save("T_UI_Crest")
 
 
+def pendant():
+    """Small violet-gem diamond hanging under the plaque. UMG 32 x 32."""
+    S = 64
+    cv = Canvas(S, S)
+    d = cv.mask_poly(diamond(32, 30, 18, 24))
+    metal_shape(cv, d, GOLDM, 6, 54, outline=1.8, seed=63)
+    g = cv.mask_poly(diamond(32, 30, 9, 13))
+    cv.paint(g, cv.vgrad([(0, hexc("#e8c8ff")), (0.5, hexc("#a060f0")), (1, hexc("#4a1a9a"))], 17, 43))
+    cv.paint(cv.mask_ellipse(28, 22, 33, 27), hexc("#ffffff"), 0.85)
+    cv.save("T_UI_Pendant")
+
+
 def ribbon():
-    """Gold scroll ribbon with folded tails (the 'Orb Masters' subtitle banner)."""
-    W, H = 768, 160
+    """Arched gold scroll banner with folded tails (the 'Orb Masters' subtitle banner). UMG 400 x 88."""
+    W, H = 800, 176
     cv = Canvas(W, H)
-    ym = H * 0.5
-    # tails (behind), darker
+    bend = 16.0
+    x0, x1 = 100, W - 100
+    top0, bot0 = 44.0, 112.0
+
+    def arch(x):
+        t = (x - W * 0.5) / (W * 0.5)
+        return bend * t * t  # ends hang lower
+
+    # tails behind the band
     for side in (-1, 1):
         inner_x = W * 0.5 + side * (W * 0.5 - 150)
-        tx = W * 0.5 + side * (W * 0.5 - 8)
-        t0, t1 = ym - 18, ym + 46
-        pts = [(inner_x, t0), (tx, t0), (tx - side * 26, (t0 + t1) * 0.5), (tx, t1), (inner_x, t1)]
+        tx = W * 0.5 + side * (W * 0.5 - 10)
+        t0, t1 = top0 + arch(inner_x) + 20, bot0 + arch(inner_x) + 30
+        pts = [(inner_x, t0), (tx, t0 + 6), (tx - side * 30, (t0 + t1) * 0.5 + 3), (tx, t1 + 6), (inner_x, t1)]
         m = cv.mask_poly(pts)
-        cv.paint(dilate(m, 2.2), OUTLINE, 0.95)
-        cv.paint(m, cv.vgrad([(0, GOLD), (1, GOLD_DK)], t0, t1))
-        cv.paint(m, hexc("#3a1a06"), 0.3)
-        # fold: dark triangle where the tail tucks behind the band
-        fx = W * 0.5 + side * (W * 0.5 - 92)
-        fold = cv.mask_poly([(fx, ym + 24), (fx + side * 34, ym + 24), (fx + side * 34, t1)])
-        cv.paint(fold, hexc("#4a2208"), 0.95)
-    # main band, gently arched
-    x0, x1 = 92, W - 92
-    top, bot = ym - 40, ym + 24
-    pts = []
-    n = 48
-    for i in range(n + 1):
-        x = x0 + (x1 - x0) * i / n
-        bend = 10 * (1 - ((i / n) * 2 - 1) ** 2)
-        pts.append((x, top - bend))
-    for i in range(n, -1, -1):
-        x = x0 + (x1 - x0) * i / n
-        bend = 10 * (1 - ((i / n) * 2 - 1) ** 2)
-        pts.append((x, bot - bend))
-    m = cv.mask_poly(pts)
-    cv.paint(blur(m, 6), hexc("#000000"), 0.4)
-    cv.paint(dilate(m, 2.5), OUTLINE, 0.95)
-    cv.paint(m, gold_fill(cv, top - 10, bot))
-    # edge lines
-    inner = cv.mask_poly([(x, y + (5 if j < n + 1 else -5)) for j, (x, y) in enumerate(pts)])
-    cv.paint(np.clip(m - inner, 0, 1), GOLD_DK, 0.6)
-    cv.paint(m * np.clip(1 - (cv.yy() - (top - 10)) / 26, 0, 1), hexc("#ffffff"), 0.3)
-    cv.save("T_UI_Ribbon")
+        cv.paint(dilate(m, 2.4), OUTLINE, 0.95)
+        cv.paint(m, painterly(cv, cv.vgrad([(0, hexc("#e09a40")), (1, hexc("#8a4418"))], t0, t1), 71, amp=0.14, cell=6.0))
+        bevel(cv, m, GOLDM, d=1.6, hi=0.5, lo=0.6)
+        ln = np.clip(cv.mask_poly([(inner_x, t0 + 7), (tx - side * 4, t0 + 12), (tx - side * 4, t0 + 15), (inner_x, t0 + 10)]), 0, 1)
+        cv.paint(ln, GOLD_DK, 0.6)
+        fx = W * 0.5 + side * (W * 0.5 - 100)
+        fold = cv.mask_poly([(fx, bot0 + arch(fx) - 2), (fx + side * 44, bot0 + arch(fx) - 2), (fx + side * 44, t1 + 2)])
+        cv.paint(dilate(fold, 1.0), OUTLINE, 0.9)
+        cv.paint(fold, hexc("#5a2408"), 0.95)
+    # main band
+    n = 64
+    top = [(x0 + (x1 - x0) * i / n, top0 + arch(x0 + (x1 - x0) * i / n)) for i in range(n + 1)]
+    bot = [(x, y + (bot0 - top0)) for x, y in top]
+    m = cv.mask_poly(top + bot[::-1])
+    cv.paint(blur(m, 7), hexc("#000000"), 0.4)
+    cv.paint(dilate(m, 2.6), OUTLINE, 0.95)
+    band = painterly(cv, cv.vgrad([(0, hexc("#ffe7a0")), (0.35, hexc("#f9c86a")), (0.75, hexc("#e39a44")), (1, hexc("#b8682a"))],
+                                  top0, bot0 + bend), 72, amp=0.12, cell=8.0)
+    cv.paint(m, band)
+    bevel(cv, m, GOLDM, d=2.2, hi=0.7, lo=0.7)
+    for off in (7.0, (bot0 - top0) - 9.0):
+        ln = cv.mask_line([(x, y + off) for x, y in top], 1.6)
+        cv.paint(ln * m, hexc("#9a5420"), 0.55)
+    cv.paint(m * np.clip(noise(cv, 5.0, 73, stretch=4.0) * 4.0 - 1.0, 0, 1), hexc("#fff6d8"), 0.5)
+    cv.save("T_UI_Ribbon", 0.5)
 
 
 # ------------------------------------------------------------------------------------ small parts
@@ -368,54 +585,70 @@ def arrow(name, direction):
     S = 128
     cv = Canvas(S, S)
     cx, cy = S * 0.5, S * 0.5
-    pts = [(cx - 26, cy - 44), (cx + 34, cy), (cx - 26, cy + 44), (cx - 14, cy)]
+    pts = [(cx - 24, cy - 42), (cx + 36, cy), (cx - 24, cy + 42), (cx - 10, cy)]
     if direction < 0:
         pts = [(S - x, y) for x, y in pts]
     m = cv.mask_poly(pts)
-    cv.paint(blur(m, 7), hexc("#ffb84a"), 0.6)
-    paint_gold_shape(cv, m, cy - 44, cy + 44, outline=2.6)
-    # facet: darker lower half for the chiselled look
+    metal_shape(cv, m, GOLDM, cy - 42, cy + 42, outline=2.6, seed=81)
     lower = m * (cv.yy() > cy)
-    cv.paint(lower, GOLD_DK, 0.35)
+    cv.paint(lower, GOLD_DK, 0.3)
+    cv.paint_under(blur(m, 7), GOLD_GLOW, 0.55)
     cv.save(name)
 
 
 def text_field():
+    """Dark inset field (the lobby code box / language dropdown). UMG 128 x 36."""
     W, H = 256, 72
     cv = Canvas(W, H)
     m = 3.0
     o = cv.mask_rrect(m, m, W - m, H - m, 12)
-    cv.paint(o, cv.vgrad([(0, BRONZE_DK), (1, BRONZE_LT)], m, H - m))
-    i = cv.mask_rrect(m + 2.5, m + 2.5, W - m - 2.5, H - m - 2.5, 10)
-    cv.paint(i, cv.vgrad([(0, hexc("#0c0620")), (1, hexc("#1d1040"))], m, H - m))
-    cv.paint(i * np.clip(1 - (cv.yy() - m - 2.5) / 8, 0, 1), hexc("#000000"), 0.5)
-    cv.save("T_UI_TextField")
+    cv.paint(o, hexc("#5c4388"), 0.95)
+    i = cv.mask_rrect(m + 2.2, m + 2.2, W - m - 2.2, H - m - 2.2, 10)
+    cv.paint(i, painterly(cv, cv.vgrad([(0, hexc("#170c2c")), (1, hexc("#26163f"))], m, H - m), 91, amp=0.08, cell=12.0))
+    cv.paint(i * np.clip(1 - (cv.yy() - m - 2.2) / 10, 0, 1), hexc("#000000"), 0.45)
+    cv.paint(np.clip(o - shift(o, 0, -1.5), 0, 1), hexc("#a58ad0"), 0.5)
+    cv.save("T_UI_TextField", 0.5)
 
 
 def slider_parts():
     W, H = 128, 24
     cv = Canvas(W, H)
     o = cv.mask_rrect(1, 3, W - 1, H - 3, 8)
-    cv.paint(o, OUTLINE, 0.95)
-    i = cv.mask_rrect(3, 5, W - 3, H - 5, 6)
-    cv.paint(i, cv.vgrad([(0, hexc("#140a2c")), (1, hexc("#3a2270"))], 5, H - 5))
-    cv.save("T_UI_SliderBar")
+    cv.paint(o, hexc("#4f3a78"), 0.95)
+    i = cv.mask_rrect(2.5, 4.5, W - 2.5, H - 4.5, 7)
+    cv.paint(i, cv.vgrad([(0, hexc("#0e0620")), (1, hexc("#2a1850"))], 5, H - 5))
+    cv.save("T_UI_SliderBar", 0.5)
 
+
+def slider_fill():
+    W, H = 128, 24
+    cv = Canvas(W, H)
+    o = cv.mask_rrect(2, 4, W - 2, H - 4, 8)
+    cv.paint(o, cv.vgrad([(0, hexc("#f0c8ff")), (0.45, hexc("#b45cf6")), (1, hexc("#7426cc"))], 4, H - 4))
+    cv.paint(o * np.clip(1 - (cv.yy() - 4) / 6, 0, 1), hexc("#ffffff"), 0.35)
+    cv.save("T_UI_SliderFill", 0.5)
+
+
+def slider_orb():
     S = 64
     cv = Canvas(S, S)
-    d = cv.mask_poly(diamond(32, 32, 22, 26))
-    cv.paint(blur(d, 4), hexc("#ffb84a"), 0.5)
-    paint_gold_shape(cv, d, 6, 58, outline=2.0)
-    gem = cv.mask_poly(diamond(32, 32, 11, 13))
-    cv.paint(gem, cv.vgrad([(0, hexc("#e0b0ff")), (1, hexc("#6a22c8"))], 19, 45))
-    cv.paint(cv.mask_ellipse(27, 23, 32, 28), hexc("#ffffff"), 0.8)
+    o = cv.mask_ellipse(12, 12, 52, 52)
+    cv.paint(blur(cv.mask_ellipse(6, 6, 58, 58), 5), hexc("#ff9ad8"), 0.7)
+    cv.paint(dilate(o, 1.4), hexc("#6a3a7a"), 0.9)
+    yy, xx = cv.yy(), cv.xx()
+    d = np.sqrt((xx - 28) ** 2 + (yy - 26) ** 2) / 28
+    col = np.zeros(cv.px.shape)
+    for c in range(3):
+        col[..., c] = np.interp(d, [0, 0.35, 1], [1.0, hexc("#ffe6ee")[c], hexc("#e09ab8")[c]])
+    col[..., 3] = 1
+    cv.paint(o, col)
     cv.save("T_UI_SliderThumb")
 
 
 def sparkle_tex():
     S = 128
     cv = Canvas(S, S)
-    sparkle(cv, 64, 64, 46)
+    sparkle(cv, 64, 64, 58)
     cv.save("T_UI_Sparkle")
 
 
@@ -425,12 +658,14 @@ def icon(name, shape_fn):
     S = 128
     cv = Canvas(S, S)
     m = np.clip(shape_fn(cv), 0, 1)
-    paint_gold_shape(cv, m, 14, 114, outline=3.0)
+    icon_metal = Metal(hexc("#fff8dc"), hexc("#ffe08c"), hexc("#f8b850"), hexc("#c27428"))
+    metal_shape(cv, m, icon_metal, 12, 116, outline=2.0, seed=101, glints=False)
+    cv.paint(m * np.clip(1 - (cv.yy() - 12) / 40, 0, 1), GOLD_HI, 0.35)
     cv.save(name)
 
 
 def ic_play(cv):
-    return cv.mask_poly([(34, 18), (110, 64), (34, 110)])
+    return cv.mask_poly([(34, 16), (112, 64), (34, 112)])
 
 
 def ic_gear(cv):
@@ -447,27 +682,30 @@ def ic_gear(cv):
 
 
 def ic_bars(cv):
-    m = cv.mask_rrect(18, 74, 42, 110, 4)
-    m = np.maximum(m, cv.mask_rrect(52, 50, 76, 110, 4))
-    return np.maximum(m, cv.mask_rrect(86, 22, 110, 110, 4))
+    m = cv.mask_rrect(16, 74, 42, 112, 4)
+    m = np.maximum(m, cv.mask_rrect(51, 50, 77, 112, 4))
+    return np.maximum(m, cv.mask_rrect(86, 18, 112, 112, 4))
 
 
 def ic_door(cv):
-    outer = np.maximum(cv.mask_rrect(28, 30, 100, 112, 6), cv.mask_ellipse(28, 12, 100, 60))
-    inner = np.maximum(cv.mask_rrect(40, 40, 88, 112, 3), cv.mask_ellipse(40, 24, 88, 60))
-    m = outer - inner
-    m = np.maximum(m, cv.mask_ellipse(72, 70, 82, 80))  # knob
-    return m
+    """Door in a frame with a knob (the artboard's Quit icon)."""
+    frame = cv.mask_rrect(22, 10, 106, 118, 10)
+    hole = cv.mask_rrect(34, 22, 94, 118, 5)
+    door = cv.mask_poly([(40, 26), (92, 20), (92, 118), (40, 112)])
+    m = np.clip(frame - hole, 0, 1)
+    m = np.maximum(m, door)
+    knob = cv.mask_ellipse(76, 62, 86, 72)
+    return np.clip(m - knob * 0.9, 0, 1)
 
 
 def ic_back(cv):
-    head = cv.mask_poly([(14, 64), (64, 20), (64, 108)])
-    shaft = cv.mask_rrect(58, 46, 114, 82, 8)
+    head = cv.mask_poly([(10, 64), (62, 16), (62, 112)])
+    shaft = cv.mask_rrect(56, 44, 116, 84, 10)
     return np.maximum(head, shaft)
 
 
 def ic_star(cv):
-    return cv.mask_poly(star_pts(64, 68, 54, 23))
+    return cv.mask_poly(star_pts(64, 68, 56, 25))
 
 
 def ic_check(cv):
@@ -475,11 +713,13 @@ def ic_check(cv):
 
 
 def ic_people(cv):
-    m = cv.mask_ellipse(40, 14, 76, 50)
-    m = np.maximum(m, cv.mask_ellipse(22, 56, 94, 128) * (cv.yy() < 112))
-    m2 = cv.mask_ellipse(74, 24, 102, 52)
-    m2 = np.maximum(m2, cv.mask_ellipse(64, 60, 116, 120) * (cv.yy() < 104))
-    return np.maximum(m, m2 * 0.999)
+    m = cv.mask_ellipse(46, 12, 82, 48)
+    m = np.maximum(m, cv.mask_ellipse(30, 54, 98, 130) * (cv.yy() < 110))
+    for ox in (-34, 34):
+        m2 = cv.mask_ellipse(64 + ox - 14, 26, 64 + ox + 14, 54)
+        m2 = np.maximum(m2, cv.mask_ellipse(64 + ox - 24, 60, 64 + ox + 24, 120) * (cv.yy() < 104))
+        m = np.maximum(m, m2)
+    return m
 
 
 def ic_refresh(cv):
@@ -493,110 +733,95 @@ def ic_refresh(cv):
 # ------------------------------------------------------------------------------------ styles_menu_03 parts
 
 def tab(name, state):
-    """Pill tab (settings: Gameplay / Audio / Video)."""
+    """Settings tab: dark chamfered plate; selected glows with an orange-gold rim. UMG 96 x 32."""
     W, H = 192, 64
     cv = Canvas(W, H)
     x0, y0, x1, y1 = 8, 8, W - 8, H - 8
-    o = cv.mask_rrect(x0, y0, x1, y1, 10)
+    c = 7
+    o = cv.mask_poly(octagon(x0, y0, x1, y1, c))
+    i = cv.mask_poly(oct_in(x0, y0, x1, y1, c, 3.0 if state == "selected" else 2.0))
     if state == "selected":
-        cv.paint(blur(o, 5), hexc("#ffb84a"), 0.7)
-        cv.paint(dilate(o, 1.5), OUTLINE, 0.9)
-        cv.paint(o, gold_fill(cv, y0, y1))
-        i = cv.mask_rrect(x0 + 3, y0 + 3, x1 - 3, y1 - 3, 8)
-        cv.paint(i, cv.vgrad([(0, P_TOP), (0.5, P_MID), (1, P_BOT)], y0, y1))
-        cv.paint(i * np.clip(1 - (cv.yy() - y0) / ((y1 - y0) * 0.5), 0, 1), hexc("#ffffff"), 0.2)
+        cv.paint(o, painterly(cv, metal_fill(cv, GOLDM, y0, y1, 1.05), 111, amp=0.12, cell=5.0))
+        cv.paint(i, painterly(cv, cv.vgrad([(0, hexc("#8a4ad6")), (1, hexc("#5a28a6"))], y0, y1), 112, amp=0.08, cell=12.0))
+        cv.paint(i * np.clip(1 - (cv.yy() - y0) / ((y1 - y0) * 0.5), 0, 1), hexc("#ffffff"), 0.18)
+        cv.paint(i * blur(1 - i, 2.0) * 1.5, hexc("#ffb060"), 0.5)
+        cv.paint_under(blur(dilate(o, 1.5), 4.0), GOLD_GLOW, 0.9)
     else:
         k = 1.25 if state == "hover" else 1.0
-        cv.paint(o, hexc("#6b4f9c"), 0.9)
-        i = cv.mask_rrect(x0 + 1.6, y0 + 1.6, x1 - 1.6, y1 - 1.6, 9)
-        g = cv.vgrad([(0, hexc("#3b2370")), (1, hexc("#24124a"))], y0, y1)
+        cv.paint(o, hexc("#5a3f86"), 0.95)
+        g = cv.vgrad([(0, hexc("#3c2566")), (1, hexc("#2c1a4c"))], y0, y1)
         g[..., :3] = np.clip(g[..., :3] * k, 0, 1)
-        cv.paint(i, g)
-    cv.save(name)
+        cv.paint(i, painterly(cv, g, 113, amp=0.08, cell=12.0))
+        cv.paint(np.clip(o - shift(o, 0, 1.2), 0, 1), hexc("#9a80c8"), 0.4)
+    cv.save(name, 0.5)
 
 
 def inset_panel():
     S = 128
     cv = Canvas(S, S)
     o = cv.mask_rrect(4, 4, S - 4, S - 4, 14)
-    cv.paint(o, hexc("#5e4590"), 0.85)
-    cv.paint(cv.mask_rrect(5.5, 5.5, S - 5.5, S - 5.5, 13), cv.vgrad([(0, hexc("#140a2e")), (1, hexc("#1f1042"))], 4, S - 4), 0.85)
-    cv.save("T_UI_Inset")
+    cv.paint(o, hexc("#44306c"), 0.9)
+    i = cv.mask_rrect(5.5, 5.5, S - 5.5, S - 5.5, 13)
+    cv.paint(i, painterly(cv, cv.vgrad([(0, hexc("#1c1036")), (1, hexc("#241544"))], 4, S - 4), 121, amp=0.06, cell=16.0), 0.9)
+    cv.paint(i * np.clip(1 - (cv.yy() - 5.5) / 10, 0, 1), hexc("#000000"), 0.3)
+    cv.save("T_UI_Inset", 0.5)
 
 
 def score_row(name, me):
     W, H = 256, 72
     cv = Canvas(W, H)
     x0, y0, x1, y1 = 4, 4, W - 4, H - 4
-    o = cv.mask_poly(octagon(x0, y0, x1, y1, 10))
-    cv.paint(o, GOLD if me else hexc("#6a50a6"), 0.95 if me else 0.8)
-    i = cv.mask_poly(oct_inset(x0, y0, x1, y1, 10, 0, 2 if me else 1.6))
-    top, bot = (hexc("#4a2a82"), hexc("#2c1660")) if me else (hexc("#2f1b5c"), hexc("#1d0f40"))
-    cv.paint(i, cv.vgrad([(0, top), (1, bot)], y0, y1))
-    cv.paint(i * np.clip(1 - (cv.yy() - y0) / ((y1 - y0) * 0.5), 0, 1), hexc("#ffffff"), 0.08)
-    cv.save(name)
+    o = cv.mask_rrect(x0, y0, x1, y1, 12)
+    cv.paint(o, GOLD if me else hexc("#4a3676"), 0.95 if me else 0.85)
+    i = cv.mask_rrect(x0 + (2.4 if me else 1.6), y0 + (2.4 if me else 1.6), x1 - (2.4 if me else 1.6), y1 - (2.4 if me else 1.6), 10)
+    top, bot = (hexc("#4c2c84"), hexc("#33196a")) if me else (hexc("#30205a"), hexc("#241646"))
+    cv.paint(i, painterly(cv, cv.vgrad([(0, top), (1, bot)], y0, y1), 131 + me, amp=0.06, cell=14.0))
+    cv.paint(i * np.clip(1 - (cv.yy() - y0) / ((y1 - y0) * 0.5), 0, 1), hexc("#ffffff"), 0.06)
+    if me:
+        cv.paint_under(blur(dilate(o, 1.0), 3.0), GOLD_GLOW, 0.6)
+    cv.save(name, 0.5)
 
 
-def rank_badge(name, top, mid, bot):
+def rank_badge(name, metal):
+    """Scalloped medallion (scoreboard ranks): notched rim, bevelled face."""
     S = 96
     cv = Canvas(S, S)
-    cx, cy, r = 48, 48, 40
-    pts = [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in range(-90, 270, 60)]
-    m = cv.mask_poly(pts)
-    cv.paint(dilate(m, 2.2), OUTLINE, 0.95)
-    cv.paint(m, cv.vgrad([(0, top), (0.5, mid), (1, bot)], cy - r, cy + r))
-    pts_i = [(cx + (r - 7) * math.cos(math.radians(a)), cy + (r - 7) * math.sin(math.radians(a))) for a in range(-90, 270, 60)]
-    i = cv.mask_poly(pts_i)
-    cv.paint(np.clip(m - i, 0, 1), hexc("#ffffff"), 0.25)
-    cv.paint(i * np.clip(1 - (cv.yy() - (cy - r)) / r, 0, 1), hexc("#ffffff"), 0.2)
+    cx, cy = 48, 48
+    rim = star_pts(cx, cy, 42, 37, n=10, rot=-90)
+    m = cv.mask_poly(rim)
+    metal_shape(cv, m, metal, cy - 42, cy + 42, outline=2.0, seed=141, glints=False)
+    face = cv.mask_poly([(cx + 31 * math.cos(math.radians(a)), cy + 31 * math.sin(math.radians(a))) for a in range(-90, 270, 36)])
+    cv.paint(dilate(face, 1.0) - face, OUTLINE, 0.35)
+    cv.paint(face, painterly(cv, cv.vgrad([(0, metal.lt), (0.6, metal.mid), (1, metal.dk)], cy - 31, cy + 31), 142, amp=0.08, cell=8.0))
+    cv.paint(face * np.clip(1 - (cv.yy() - (cy - 31)) / 26, 0, 1), metal.hi, 0.4)
     cv.save(name)
-
-
-def slider_fill():
-    W, H = 128, 24
-    cv = Canvas(W, H)
-    o = cv.mask_rrect(2, 4, W - 2, H - 4, 8)
-    cv.paint(o, cv.vgrad([(0, hexc("#e0a8ff")), (0.5, hexc("#a24cf0")), (1, hexc("#6a22c8"))], 4, H - 4))
-    cv.paint(o * np.clip(1 - (cv.yy() - 4) / 6, 0, 1), hexc("#ffffff"), 0.35)
-    cv.save("T_UI_SliderFill")
-
-
-def slider_orb():
-    S = 64
-    cv = Canvas(S, S)
-    o = cv.mask_ellipse(8, 8, 56, 56)
-    cv.paint(blur(o, 4), hexc("#c98bff"), 0.6)
-    cv.paint(dilate(o, 1.6), OUTLINE, 0.8)
-    yy, xx = cv.yy(), cv.xx()
-    d = np.sqrt((xx - 26) ** 2 + (yy - 24) ** 2) / 34
-    col = np.zeros(cv.px.shape)
-    for c in range(3):
-        col[..., c] = np.interp(d, [0, 0.4, 1], [1.0, hexc("#efe2ff")[c], hexc("#9a7cc8")[c]])
-    col[..., 3] = 1
-    cv.paint(o, col)
-    cv.save("T_UI_SliderThumb")
 
 
 if __name__ == "__main__":
     for st in ("normal", "hover", "pressed", "disabled"):
         button("T_UI_BtnPrimary_" + st.capitalize(), True, st)
         button("T_UI_BtnSecondary_" + st.capitalize(), False, st)
-    panel()
-    crest()
+    nub("T_UI_NubGold_L", HOTGOLDM, -1, gem=False)
+    nub("T_UI_NubGold_R", HOTGOLDM, 1, gem=False)
+    nub("T_UI_NubCopper_L", COPPERM, -1)
+    nub("T_UI_NubCopper_R", COPPERM, 1)
     for st in ("normal", "hover", "pressed"):
-        button("T_UI_BtnSquare_" + st.capitalize(), False, st, W=128, H=128, pad_x=14, pad_y=14, nub=0.0)
+        square_button("T_UI_BtnSquare_" + st.capitalize(), st)
+    panel()
+    plaque()
+    crest()
+    pendant()
+    ribbon()
     for st in ("normal", "hover", "selected"):
         tab("T_UI_Tab_" + st.capitalize(), st)
     inset_panel()
     score_row("T_UI_ScoreRow", False)
     score_row("T_UI_ScoreRow_Me", True)
-    rank_badge("T_UI_Rank1", hexc("#fff0a0"), hexc("#f2b340"), hexc("#a8611c"))
-    rank_badge("T_UI_Rank2", hexc("#ffffff"), hexc("#c4c8d8"), hexc("#6c7088"))
-    rank_badge("T_UI_Rank3", hexc("#ffd0a0"), hexc("#d47c3a"), hexc("#7a3a14"))
-    rank_badge("T_UI_RankN", hexc("#c59aff"), hexc("#7c3ad8"), hexc("#3e1a80"))
+    rank_badge("T_UI_Rank1", GOLDM)
+    rank_badge("T_UI_Rank2", SILVERM)
+    rank_badge("T_UI_Rank3", BRONZEM)
+    rank_badge("T_UI_RankN", VIOLETM)
     slider_fill()
-    plaque()
-    ribbon()
     arrow("T_UI_ArrowLeft", -1)
     arrow("T_UI_ArrowRight", 1)
     text_field()

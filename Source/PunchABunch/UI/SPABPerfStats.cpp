@@ -112,18 +112,18 @@ void SPABPerfStats::Tick(const FGeometry& AllottedGeometry, const double InCurre
 
 	for (int32 i = 0; i < Num; ++i)
 	{
-		float Dark; // 0 = white, 1 = black
+		float Redness; // 0 = white, 1 = red
 		if (i == Fps)
 		{
 			Texts[i][Number]->SetText(FText::FromString(FString::Printf(TEXT("%.0f"), Values[i])));
-			Dark = FMath::Clamp((FpsThreshold + FpsFade - Values[i]) / FpsFade, 0.f, 1.f);
+			Redness = FMath::Clamp((FpsThreshold + FpsFade - Values[i]) / FpsFade, 0.f, 1.f);
 		}
 		else
 		{
 			Texts[i][Number]->SetText(FText::FromString(FString::Printf(TEXT("%.1f"), Values[i])));
-			Dark = FMath::Clamp((Values[i] - (MsThreshold - MsFade)) / MsFade, 0.f, 1.f);
+			Redness = FMath::Clamp((Values[i] - (MsThreshold - MsFade)) / MsFade, 0.f, 1.f);
 		}
-		const FLinearColor Color = FMath::Lerp(FLinearColor::White, FLinearColor::Black, Dark);
+		const FLinearColor Color = FMath::Lerp(FLinearColor::White, FLinearColor::Red, Redness);
 		for (int32 p = 0; p < NumParts; ++p)
 		{
 			Texts[i][p]->SetColorAndOpacity(Color);

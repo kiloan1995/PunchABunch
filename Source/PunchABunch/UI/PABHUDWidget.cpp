@@ -41,11 +41,7 @@ namespace
 
 	USizeBox* Sized(UWidgetTree* Tree, UWidget* Content, float Width, float Height = 0.f)
 	{
-		USizeBox* Box = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		if (Width > 0.f) { Box->SetWidthOverride(Width); }
-		if (Height > 0.f) { Box->SetHeightOverride(Height); }
-		Box->SetContent(Content);
-		return Box;
+		return Cast<USizeBox>(PABUI::Sized(Tree, Content, Width, Height));
 	}
 }
 
@@ -137,7 +133,7 @@ void UPABHUDWidget::Build()
 	ScorePanel->SetPadding(FMargin(0.f));
 	UVerticalBox* ScoreOuter = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UTextBlock* PlaqueText = nullptr;
-	ScoreOuter->AddChildToVerticalBox(PABUI::Plaque(T, TEXT("Scoreboard"), 44, &PlaqueText))->SetHorizontalAlignment(HAlign_Center);
+	ScoreOuter->AddChildToVerticalBox(PABUI::Plaque(T, TEXT("Scoreboard"), 52, &PlaqueText, 520.f, 1.25f))->SetHorizontalAlignment(HAlign_Center);
 	ScoreTitle = PlaqueText;
 	UBorder* ScoreBody = PABUI::Panel(T, 30.f);
 	ScoreOuter->AddChildToVerticalBox(ScoreBody);

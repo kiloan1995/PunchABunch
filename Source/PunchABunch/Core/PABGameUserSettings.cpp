@@ -11,9 +11,17 @@ UPABGameUserSettings* UPABGameUserSettings::Get()
 	return GEngine ? Cast<UPABGameUserSettings>(GEngine->GetGameUserSettings()) : nullptr;
 }
 
+UPABGameUserSettings::UPABGameUserSettings(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	// The base constructor runs its own SetToDefaults (no virtual dispatch yet), so set the cap here too.
+	FrameRateLimit = DefaultFrameRateLimit;
+}
+
 void UPABGameUserSettings::SetToDefaults()
 {
 	Super::SetToDefaults();
+	FrameRateLimit = DefaultFrameRateLimit;
 	MasterVolume = 1.f;
 	MusicVolume = 0.6f;
 	SfxVolume = 0.9f;
