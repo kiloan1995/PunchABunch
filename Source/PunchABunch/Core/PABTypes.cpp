@@ -1,6 +1,8 @@
 // Copyright Punch A Bunch.
 #include "Core/PABTypes.h"
 
+#include "Core/PABAssets.h"
+
 namespace PAB
 {
 	FLinearColor GetHouseColor(int32 Index)
@@ -48,14 +50,19 @@ namespace PAB
 		}
 	}
 
-	const TArray<FPABArenaInfo>& GetArenas()
+	TArray<FPABArenaInfo> GetArenas()
 	{
-		static const TArray<FPABArenaInfo> Arenas = {
-			{ TEXT("/Game/PAB/Maps/L_Greenhouse"), TEXT("Sunflower Greenhouse") },
-			{ TEXT("/Game/PAB/Maps/L_Clocktower"), TEXT("Moonlit Clocktower") },
-			{ TEXT("/Game/PAB/Maps/L_CastleCourtyard"), TEXT("Castle Courtyard") },
-			{ TEXT("/Game/PAB/L_CustomCastle"), TEXT("Floating Ruins") },
-		};
+		TArray<FPABArenaInfo> Arenas;
+		if (const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get())
+		{
+			for (const FPABArenaEntry& Entry : Assets->Arenas)
+			{
+				if (!Entry.Map.IsNull())
+				{
+					Arenas.Add({ UPABAssetSubsystem::GetMapName(Entry.Map), Entry.Name, Entry.Thumbnail.Get() });
+				}
+			}
+		}
 		return Arenas;
 	}
 

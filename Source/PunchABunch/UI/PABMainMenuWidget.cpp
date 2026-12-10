@@ -134,6 +134,14 @@ void UPABMainMenuWidget::Build()
 		S->SetAutoSize(true);
 	}
 
+	// Info dialog on top of everything.
+	DialogLayer = BuildDialog();
+	{
+		UCanvasPanelSlot* S = Root->AddChildToCanvas(DialogLayer);
+		S->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		S->SetOffsets(FMargin(0.f));
+	}
+
 	if (UPABGameInstance* GI = GetGI())
 	{
 		ListHandle = GI->OnServerListChanged.AddUObject(this, &UPABMainMenuWidget::RebuildServerList);
@@ -143,6 +151,48 @@ void UPABMainMenuWidget::Build()
 	FParse::Value(FCommandLine::Get(), TEXT("PABMenuPage="), StartPage);
 	ShowPage(FMath::Clamp(StartPage, 0, 2));
 	RebuildServerList();
+	UpdateDialog();
+}
+
+UWidget* UPABMainMenuWidget::BuildDialog()
+{
+	UWidgetTree* T = WidgetTree;
+	// Full-screen dim that swallows clicks to the menu below.
+	UBorder* Dim = T->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.02f, 0.6f));
+	Dim->SetHorizontalAlignment(HAlign_Center);
+	Dim->SetVerticalAlignment(VAlign_Center);
+
+	UBorder* Panel = PABUI::Panel(T, 34.f);
+	UVerticalBox* V = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	DialogTitleText = PABUI::Heading(T, FString(), 28);
+	V->AddChildToVerticalBox(DialogTitleText)->SetHorizontalAlignment(HAlign_Center);
+	DialogBodyText = PABUI::Text(T, FString(), 18);
+	DialogBodyText->SetAutoWrapText(true);
+	V->AddChildToVerticalBox(PABUI::Sized(T, DialogBodyText, 520.f))->SetPadding(FMargin(0.f, 14.f, 0.f, 18.f));
+	V->AddChildToVerticalBox(PABUI::Sized(T, UPABButton::Make(T, TEXT("OK"), 22, EPABButton::Primary, [this]()
+	{
+		if (UPABGameInstance* G = GetGI()) { G->CloseInfoDialog(); }
+	}), 220.f, 82.f))->SetHorizontalAlignment(HAlign_Center);
+	Panel->SetContent(V);
+	Dim->SetContent(Panel);
+	return Dim;
+}
+
+void UPABMainMenuWidget::UpdateDialog()
+{
+	const UPABGameInstance* GI = GetGI();
+	const bool bShow = GI && !GI->DialogMessage.IsEmpty();
+	if (!DialogLayer)
+	{
+		return;
+	}
+	DialogLayer->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (bShow)
+	{
+		DialogTitleText->SetText(FText::FromString(GI->DialogTitle));
+		DialogBodyText->SetText(FText::FromString(GI->DialogMessage));
+	}
 }
 
 UWidget* UPABMainMenuWidget::BuildMainPage()
@@ -258,6 +308,7 @@ void UPABMainMenuWidget::ShowPage(int32 Page)
 
 void UPABMainMenuWidget::RebuildServerList()
 {
+	UpdateDialog();
 	UPABGameInstance* GI = GetGI();
 	if (!ServerList || !GI)
 	{
@@ -274,7 +325,11 @@ void UPABMainMenuWidget::RebuildServerList()
 	for (int32 i = 0; i < GI->FoundServers.Num(); ++i)
 	{
 		const FPABServerEntry& E = GI->FoundServers[i];
-		const FString Caption = FString::Printf(TEXT("%s's arena    %d/%d    %d ms"), *E.HostName, E.Players, E.MaxPlayers, E.Ping);
+		FString Caption = FString::Printf(TEXT("%s's arena    %d/%d    %d ms"), *E.HostName, E.Players, E.MaxPlayers, E.Ping);
+		if (E.Version != UPABGameInstance::GetGameVersion())
+		{
+			Caption += FString::Printf(TEXT("    v%s"), E.Version.IsEmpty() ? TEXT("?") : *E.Version);
+		}
 		UPABButton* Button = UPABButton::Make(WidgetTree, Caption, 18, EPABButton::Secondary, [this, i]()
 		{
 			CommitName();

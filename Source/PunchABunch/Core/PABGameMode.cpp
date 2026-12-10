@@ -186,6 +186,12 @@ void APABGameMode::AssignColor(APABPlayerState* PS)
 	PS->ColorIndex = GameState->PlayerArray.Num() % PAB::NumHouses;
 }
 
+void APABGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	UPABGameInstance::CheckJoinVersion(Options, ErrorMessage);
+}
+
 void APABGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
@@ -417,7 +423,7 @@ void APABGameMode::FinishMatch()
 		GI->bMatchInProgress = false;
 		GI->RoundIndex = 0;
 		SetPhase(EPABPhase::MatchEnd, 0.f); // hold the final scoreboard (and calm music) while traveling
-		GetWorld()->ServerTravel(UPABGameInstance::LobbyMap + TEXT("?listen"), false);
+		GetWorld()->ServerTravel(UPABGameInstance::GetLobbyMap() + TEXT("?listen"), false);
 	}
 	else
 	{

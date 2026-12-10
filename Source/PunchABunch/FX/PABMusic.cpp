@@ -2,6 +2,7 @@
 #include "FX/PABMusic.h"
 
 #include "Components/AudioComponent.h"
+#include "Core/PABAssets.h"
 #include "Core/PABGameUserSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -13,26 +14,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogPABMusic, Log, All);
 
-// ============================================================================ Settings
-
-UPABMusicSettings::UPABMusicSettings()
-{
-	// Placeholders from Scripts/Content/make_audio.py; swap them in Project Settings.
-	Calm.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/PAB/Audio/MUS_Menu.MUS_Menu")));
-	Medium.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/PAB/Audio/MUS_Battle.MUS_Battle")));
-	Quick.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/PAB/Audio/MUS_Quick.MUS_Quick")));
-}
-
-const FPABMusicLoop& UPABMusicSettings::GetLoop(EPABMusicMood Mood) const
-{
-	switch (Mood)
-	{
-	case EPABMusicMood::Medium: return Medium;
-	case EPABMusicMood::Quick:  return Quick;
-	default:                    return Calm;
-	}
-}
-
 // ============================================================================ Subsystem
 
 UPABMusicSubsystem* UPABMusicSubsystem::Get(const UObject* WorldContext)
@@ -40,6 +21,13 @@ UPABMusicSubsystem* UPABMusicSubsystem::Get(const UObject* WorldContext)
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
 	return GI ? GI->GetSubsystem<UPABMusicSubsystem>() : nullptr;
+}
+
+const FPABMusicLoop& UPABMusicSubsystem::GetLoop(EPABMusicMood Mood)
+{
+	static const FPABMusicLoop Empty;
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	return Assets ? Assets->GetMusicLoop(Mood) : Empty;
 }
 
 bool UPABMusicSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -71,13 +59,12 @@ void UPABMusicSubsystem::LoadSounds()
 	const UPABMusicSettings* Settings = UPABMusicSettings::Get();
 	for (int32 i = 0; i < NumMoods; ++i)
 	{
-		const FPABMusicLoop& Loop = Settings->GetLoop(static_cast<EPABMusicMood>(i));
-		USoundBase* Sound = Loop.Sound.IsNull() ? nullptr : Loop.Sound.LoadSynchronous();
+		USoundBase* Sound = GetLoop(static_cast<EPABMusicMood>(i)).Sound;
 		Sounds[i] = Sound;
 		if (!Sound)
 		{
-			UE_LOG(LogPABMusic, Warning, TEXT("No sound for music loop %s (%s): that mood stays silent."),
-				*UEnum::GetValueAsString(static_cast<EPABMusicMood>(i)), *Loop.Sound.ToString());
+			UE_LOG(LogPABMusic, Warning, TEXT("No sound for music loop %s in the asset library: that mood stays silent."),
+				*UEnum::GetValueAsString(static_cast<EPABMusicMood>(i)));
 			continue;
 		}
 		if (USoundWave* Wave = Cast<USoundWave>(Sound); Wave && !Wave->bLooping)
@@ -196,7 +183,7 @@ void UPABMusicSubsystem::Tick(float DeltaTime)
 	const float MusicVolume = FMath::Clamp(UserSettings ? UserSettings->MusicVolume : 0.6f, 0.f, 1.f);
 	const bool bLayered = Settings->SyncMode == EPABMusicSync::Layered;
 	const EPABMusicMood Target = GetTargetMood();
-	const float FadeTime = Settings->GetLoop(Target).FadeInTime;
+	const float FadeTime = GetLoop(Target).FadeInTime;
 	const float Step = FadeTime > KINDA_SMALL_NUMBER ? Dt / FadeTime : 1.f;
 
 	// Layered: every loop starts on the same frame, so they share one timeline.
@@ -238,7 +225,7 @@ void UPABMusicSubsystem::Tick(float DeltaTime)
 
 		// Equal-power curve: a crossfade between two loops keeps the loudness steady.
 		const float Gain = FMath::Sin(Layer.Weight * HALF_PI);
-		const float LoopVolume = Settings->GetLoop(static_cast<EPABMusicMood>(i)).Volume;
+		const float LoopVolume = GetLoop(static_cast<EPABMusicMood>(i)).Volume;
 		if (Comp)
 		{
 			Comp->SetVolumeMultiplier(MusicVolume * LoopVolume * Gain);

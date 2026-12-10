@@ -107,6 +107,12 @@ void APABLobbyGameMode::GenericPlayerInitialization(AController* C)
 	}
 }
 
+void APABLobbyGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	UPABGameInstance::CheckJoinVersion(Options, ErrorMessage);
+}
+
 void APABLobbyGameMode::Logout(AController* Exiting)
 {
 	Super::Logout(Exiting);

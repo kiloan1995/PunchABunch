@@ -20,8 +20,8 @@ enum class EPABShape : uint8
 
 /**
  * Helpers that build the rounded, toy-like blockout look from engine basic shapes.
- * Materials: uses /Game/PAB/Materials/M_PABToon and M_PABGlow if they exist (created by
- * Scripts/Content/make_content.py) and falls back to the engine basic shape material.
+ * Shapes and the toon / glow materials come from the asset library (UPABAssetLibrary, Core/PABAssets.h);
+ * without one, the engine default material is used.
  */
 namespace PABVisuals
 {

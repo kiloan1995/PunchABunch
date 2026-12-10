@@ -18,6 +18,10 @@ struct FPABServerEntry
 	UPROPERTY() int32 Players = 0;
 	UPROPERTY() int32 MaxPlayers = 0;
 	UPROPERTY() int32 Ping = 0;
+	/** The host's game version (empty for hosts that don't advertise one). */
+	UPROPERTY() FString Version;
+	/** The host only accepts players with its own version. */
+	UPROPERTY() bool bRequiresSameVersion = false;
 };
 
 /** Keeps match progress across arena travel and handles LAN sessions (OnlineSubsystemNull). */
@@ -27,8 +31,9 @@ class PUNCHABUNCH_API UPABGameInstance : public UGameInstance
 	GENERATED_BODY()
 
 public:
-	static const FString MenuMap;
-	static const FString LobbyMap;
+	/** Long package names of the menu and lobby maps, from the asset library. */
+	static FString GetMenuMap();
+	static FString GetLobbyMap();
 	static constexpr int32 MaxPlayers = 8;
 
 	virtual void Init() override;
@@ -51,7 +56,19 @@ public:
 	bool bSearching = false;
 
 	DECLARE_MULTICAST_DELEGATE(FOnServerListChanged);
+	/** Server list, status text or info dialog changed. */
 	FOnServerListChanged OnServerListChanged;
+
+	/** Info dialog the main menu shows with an OK button (kept across map loads until dismissed). */
+	FString DialogTitle;
+	FString DialogMessage;
+	void ShowInfoDialog(const FString& Title, const FString& Message);
+	void CloseInfoDialog();
+
+	/** This build's game version: Project Settings > Description > Project Version. */
+	static FString GetGameVersion();
+	/** Server side, from the game modes' PreLogin: rejects a client whose version differs (if required). */
+	static void CheckJoinVersion(const FString& Options, FString& ErrorMessage);
 
 	void HostGame();
 	void RefreshServers();
@@ -76,6 +93,9 @@ private:
 	void OnJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
+	/** Turns a version rejection from the host into the info dialog. True if Error was one. */
+	bool HandleVersionRejection(const FString& Error);
+	void ShowVersionMismatch(const FString& HostVersion);
 	/** Map loads clear the viewport, so the perf readout is added again after each one. */
 	void ShowPerfStats(UWorld* LoadedWorld = nullptr);
 

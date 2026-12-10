@@ -797,7 +797,146 @@ def rank_badge(name, metal):
     cv.save(name)
 
 
+# ------------------------------------------------------------------------------------ lobby parts (styles_lobby_host / _client)
+
+def ic_crown(cv):
+    """Three-pointed crown with ball tips over a band."""
+    m = cv.mask_poly([(14, 98), (10, 36), (40, 66), (64, 22), (88, 66), (118, 36), (114, 98)])
+    m = np.maximum(m, cv.mask_rrect(14, 92, 114, 114, 5))
+    for cx, cy in ((10, 32), (64, 18), (118, 32)):
+        m = np.maximum(m, cv.mask_ellipse(cx - 9, cy - 9, cx + 9, cy + 9))
+    return m
+
+
+def ic_hourglass(cv):
+    top = cv.mask_rrect(22, 8, 106, 24, 6)
+    bot = cv.mask_rrect(22, 104, 106, 120, 6)
+    glass = cv.mask_poly([(32, 24), (96, 24), (96, 34), (70, 64), (96, 94), (96, 104), (32, 104), (32, 94), (58, 64), (32, 34)])
+    hollow = cv.mask_poly([(42, 30), (86, 30), (86, 32), (66, 58), (66, 70), (86, 96), (86, 98), (42, 98), (42, 96), (62, 70), (62, 58), (42, 32)])
+    sand = cv.mask_poly([(52, 44), (76, 44), (64, 58)])
+    sand = np.maximum(sand, cv.mask_poly([(64, 78), (84, 98), (44, 98)]))
+    return np.maximum(np.maximum(top, bot), np.maximum(np.clip(glass - hollow, 0, 1), sand))
+
+
+def ic_heart(cv):
+    m = cv.mask_ellipse(14, 22, 68, 76)
+    m = np.maximum(m, cv.mask_ellipse(60, 22, 114, 76))
+    return np.maximum(m, cv.mask_poly([(18, 62), (110, 62), (64, 116)]))
+
+
+def ic_bolt(cv):
+    return cv.mask_poly([(78, 6), (26, 72), (58, 72), (44, 122), (102, 50), (68, 50), (90, 6)])
+
+
+def hat_mask(cv, s=1.0, ox=0.0, oy=0.0):
+    """Wizard hat: bent cone over a wide brim (128 box)."""
+    def t(pts):
+        return [(ox + 64 + (x - 64) * s, oy + 64 + (y - 64) * s) for x, y in pts]
+    cone = cv.mask_poly(t([(36, 86), (56, 34), (70, 14), (98, 6), (80, 24), (74, 46), (92, 86)]))
+    brim = cv.mask_ellipse(*[v for v in (np.array(t([(8, 76), (120, 104)])).flatten())])
+    return np.maximum(cone, brim)
+
+
+def ic_hat(cv):
+    return hat_mask(cv)
+
+
+def avatar_frame():
+    """Round portrait ring (gold, bevelled) around a transparent hole. UMG 64."""
+    S = 128
+    cv = Canvas(S, S)
+    o = cv.mask_ellipse(4, 4, S - 4, S - 4)
+    i = cv.mask_ellipse(13, 13, S - 13, S - 13)
+    ring = np.clip(o - i, 0, 1)
+    metal_shape(cv, ring, GOLDM, 4, S - 4, outline=1.6, seed=151, glints=True)
+    cv.save("T_UI_AvatarFrame")
+
+
+def avatar_hat():
+    """Light, softly shaded hat for tinting with the house color (inside the portrait ring). UMG 64."""
+    S = 128
+    cv = Canvas(S, S)
+    m = hat_mask(cv, 0.78, 0, 4)
+    shade = cv.vgrad([(0, hexc("#ffffff")), (1, hexc("#b8b0c8"))], 14, 110)
+    cv.paint(dilate(m, 2.0), hexc("#1e0820"), 0.55)
+    cv.paint(m, painterly(cv, shade, 161, amp=0.05, cell=10.0))
+    band = m * (np.abs(cv.yy() - 78) < 5) * (cv.xx() > 38) * (cv.xx() < 92)
+    cv.paint(band, GOLD_LT, 0.95)
+    cv.paint(m * np.clip(1 - (cv.xx() - 40) / 30, 0, 1) * (cv.yy() < 80), hexc("#ffffff"), 0.25)
+    cv.save("T_UI_AvatarHat")
+
+
+def empty_slot():
+    """Dim person silhouette in a dark disc (an open seat). UMG 64."""
+    S = 128
+    cv = Canvas(S, S)
+    disc = cv.mask_ellipse(6, 6, S - 6, S - 6)
+    cv.paint(disc, hexc("#2a1c44"), 0.9)
+    cv.paint(np.clip(disc - cv.mask_ellipse(9, 9, S - 9, S - 9), 0, 1), hexc("#6a5890"), 0.8)
+    head = cv.mask_ellipse(46, 26, 82, 62)
+    body = cv.mask_ellipse(28, 66, 100, 138) * disc
+    cv.paint(np.maximum(head, body), hexc("#8e80aa"), 0.75)
+    cv.save("T_UI_EmptySlot")
+
+
+def ready_badge():
+    """Green disc with a cream check (a ready wizard). UMG 32."""
+    S = 96
+    cv = Canvas(S, S)
+    o = cv.mask_ellipse(6, 6, S - 6, S - 6)
+    green = Metal(hexc("#d8ffb8"), hexc("#7ee05a"), hexc("#3caa34"), hexc("#14581c"))
+    metal_shape(cv, o, green, 6, S - 6, outline=2.0, seed=171, glints=False)
+    chk = cv.mask_poly([(24, 50), (34, 40), (44, 50), (68, 24), (78, 34), (44, 70)])
+    cv.paint(dilate(chk, 1.2), hexc("#0c3a10"), 0.6)
+    cv.paint(chk, hexc("#fffbe8"))
+    cv.save("T_UI_ReadyBadge")
+
+
+def random_arena():
+    """Thumbnail for 'Random order': a night sky with three floating islands and a big gold question mark. 320 x 180."""
+    from PIL import ImageFont
+    W, H = 320, 180
+    cv = Canvas(W, H)
+    full = np.ones((cv.H, cv.W))
+    cv.paint(full, painterly(cv, cv.vgrad([(0, hexc("#1a1048")), (0.6, hexc("#3a1f78")), (1, hexc("#6a3aa8"))], 0, H), 181, amp=0.08, cell=18.0))
+    rng = np.random.default_rng(7)
+    for _ in range(40):
+        x, y, r = rng.uniform(4, W - 4), rng.uniform(4, H * 0.7), rng.uniform(0.6, 1.6)
+        cv.paint(cv.mask_ellipse(x - r, y - r, x + r, y + r), hexc("#fff4d0"), rng.uniform(0.5, 1.0))
+    for cx, cy, s in ((60, 128, 1.0), (260, 118, 0.8), (160, 150, 0.55)):
+        top = cv.mask_ellipse(cx - 46 * s, cy - 10 * s, cx + 46 * s, cy + 10 * s)
+        rock = cv.mask_poly([(cx - 44 * s, cy), (cx + 44 * s, cy), (cx + 10 * s, cy + 40 * s), (cx - 6 * s, cy + 46 * s)])
+        cv.paint(rock, hexc("#3c2a5c"))
+        cv.paint(top, hexc("#5aa04a"))
+    cv.paint(cv.mask_ellipse(232, 14, 278, 60), hexc("#ffe9b8"), 0.9)
+    font = ImageFont.truetype(os.path.join(os.path.dirname(OUT), "Fonts", "Alegreya-Black.ttf"), 150 * SS)
+    img = Image.new("L", (cv.W, cv.H), 0)
+    ImageDraw.Draw(img).text((cv.W / 2, cv.H * 0.47), "?", font=font, fill=255, anchor="mm")
+    q = np.asarray(img, dtype=np.float64) / 255.0
+    cv.paint(blur(dilate(q, 4), 6), GOLD_GLOW, 0.6)
+    cv.paint(dilate(q, 2.5), OUTLINE, 0.9)
+    metal_shape(cv, q, GOLDM, H * 0.15, H * 0.8, outline=0.0, seed=182, glints=False)
+    cv.save("T_UI_ArenaRandom")
+
+
+def lobby_parts():
+    icon("T_UI_IconCrown", ic_crown)
+    icon("T_UI_IconHourglass", ic_hourglass)
+    icon("T_UI_IconHeart", ic_heart)
+    icon("T_UI_IconBolt", ic_bolt)
+    icon("T_UI_IconHat", ic_hat)
+    avatar_frame()
+    avatar_hat()
+    empty_slot()
+    ready_badge()
+    random_arena()
+
+
 if __name__ == "__main__":
+    import sys
+    lobby_parts()
+    if "lobby" in sys.argv[1:]:
+        sys.exit(0)
     for st in ("normal", "hover", "pressed", "disabled"):
         button("T_UI_BtnPrimary_" + st.capitalize(), True, st)
         button("T_UI_BtnSecondary_" + st.capitalize(), False, st)

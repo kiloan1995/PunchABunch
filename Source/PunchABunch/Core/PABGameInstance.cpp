@@ -1,26 +1,99 @@
 // Copyright Punch A Bunch.
 #include "Core/PABGameInstance.h"
 
+#include "Core/PABAssets.h"
 #include "Core/PABGameUserSettings.h"
 #include "Core/PABTuning.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
+#include "GeneralProjectSettings.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/NetworkVersion.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
 #include "UI/SPABPerfStats.h"
 #include "UObject/UObjectGlobals.h"
 
-const FString UPABGameInstance::MenuMap = TEXT("/Game/PAB/Maps/L_MainMenu");
-const FString UPABGameInstance::LobbyMap = TEXT("/Game/PAB/Maps/L_Lobby");
+FString UPABGameInstance::GetMenuMap()
+{
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	return Assets ? UPABAssetSubsystem::GetMapName(Assets->MenuMap) : FString();
+}
+
+FString UPABGameInstance::GetLobbyMap()
+{
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	return Assets ? UPABAssetSubsystem::GetMapName(Assets->LobbyMap) : FString();
+}
 
 static const FName HostNameKey(TEXT("PABHOST"));
+static const FName VersionKey(TEXT("PABVERSION"));
+static const FName StrictVersionKey(TEXT("PABSTRICTVERSION"));
+/** URL option a joining client sends its game version in. */
+static const TCHAR* VersionOption = TEXT("PABVersion");
+/** Prefix of the PreLogin error for a version mismatch; the host's version follows. */
+static const FString VersionRejectPrefix = TEXT("PABVersionMismatch:");
+
+FString UPABGameInstance::GetGameVersion()
+{
+	return GetDefault<UGeneralProjectSettings>()->ProjectVersion;
+}
+
+void UPABGameInstance::CheckJoinVersion(const FString& Options, FString& ErrorMessage)
+{
+	if (!ErrorMessage.IsEmpty() || !UPABTuning::Get()->bRequireSameVersion)
+	{
+		return;
+	}
+	const FString ClientVersion = UGameplayStatics::ParseOption(Options, VersionOption);
+	if (ClientVersion != GetGameVersion())
+	{
+		ErrorMessage = VersionRejectPrefix + GetGameVersion();
+	}
+}
+
+void UPABGameInstance::ShowInfoDialog(const FString& Title, const FString& Message)
+{
+	DialogTitle = Title;
+	DialogMessage = Message;
+	OnServerListChanged.Broadcast();
+}
+
+void UPABGameInstance::CloseInfoDialog()
+{
+	DialogTitle.Reset();
+	DialogMessage.Reset();
+	OnServerListChanged.Broadcast();
+}
+
+void UPABGameInstance::ShowVersionMismatch(const FString& HostVersion)
+{
+	StatusText = TEXT("That arena runs a different game version.");
+	ShowInfoDialog(TEXT("Different game version"), FString::Printf(
+		TEXT("This arena runs a different version of the game, so you can't join it.\n\nHost version:  %s\nYour version:  %s\n\nYou both need the same version to play together."),
+		HostVersion.IsEmpty() ? TEXT("unknown") : *HostVersion, *GetGameVersion()));
+}
+
+bool UPABGameInstance::HandleVersionRejection(const FString& Error)
+{
+	const int32 At = Error.Find(VersionRejectPrefix);
+	if (At == INDEX_NONE)
+	{
+		return false;
+	}
+	ShowVersionMismatch(Error.Mid(At + VersionRejectPrefix.Len()).TrimStartAndEnd());
+	return true;
+}
 
 void UPABGameInstance::Init()
 {
 	Super::Init();
+	// The engine's connection handshake folds the project version into its compatibility checksum and rejects
+	// a mismatch with a bare "outdated" error. Keep it out of that checksum (engine compatibility is still
+	// checked) and compare versions in PreLogin instead (CheckJoinVersion), which can tell the player both.
+	FNetworkVersion::SetProjectVersion(TEXT("PunchABunch"));
 	PlayerName = FString::Printf(TEXT("Wizard%03d"), FMath::RandRange(1, 999));
 	const UPABTuning* T = UPABTuning::Get();
 	MatchSettings.Rounds = T->TournamentRounds;
@@ -92,7 +165,7 @@ void UPABGameInstance::StartListenServer()
 	bMatchInProgress = false;
 	bFromLobby = false;
 	RoundIndex = 0;
-	UGameplayStatics::OpenLevel(GetWorld(), FName(*LobbyMap), true, TEXT("listen"));
+	UGameplayStatics::OpenLevel(GetWorld(), FName(*GetLobbyMap()), true, TEXT("listen"));
 }
 
 void UPABGameInstance::BuildArenaOrder(const FString& FirstMap)
@@ -158,7 +231,7 @@ FString UPABGameInstance::GetArenaMapForRound(int32 Round) const
 		return ArenaOrder[Round];
 	}
 	const TArray<FPABArenaInfo>& Arenas = PAB::GetArenas();
-	return Arenas.Num() > 0 ? Arenas[FMath::Abs(Round) % Arenas.Num()].Map : LobbyMap;
+	return Arenas.Num() > 0 ? Arenas[FMath::Abs(Round) % Arenas.Num()].Map : GetLobbyMap();
 }
 
 void UPABGameInstance::HostGame()
@@ -183,6 +256,8 @@ void UPABGameInstance::HostGame()
 	Settings.bUseLobbiesIfAvailable = false;
 	Settings.bAllowJoinViaPresence = false;
 	Settings.Set(HostNameKey, PlayerName, EOnlineDataAdvertisementType::ViaOnlineService);
+	Settings.Set(VersionKey, GetGameVersion(), EOnlineDataAdvertisementType::ViaOnlineService);
+	Settings.Set(StrictVersionKey, UPABTuning::Get()->bRequireSameVersion, EOnlineDataAdvertisementType::ViaOnlineService);
 
 	StatusText = TEXT("Opening the arena...");
 	CreateHandle = Sessions->AddOnCreateSessionCompleteDelegate_Handle(
@@ -246,6 +321,8 @@ void UPABGameInstance::OnFindSessionsComplete(bool bSuccess)
 			Entry.MaxPlayers = Result.Session.SessionSettings.NumPublicConnections;
 			Entry.Players = Entry.MaxPlayers - Result.Session.NumOpenPublicConnections;
 			Entry.Ping = Result.PingInMs;
+			Result.Session.SessionSettings.Get(VersionKey, Entry.Version);
+			Result.Session.SessionSettings.Get(StrictVersionKey, Entry.bRequiresSameVersion);
 			FoundServers.Add(Entry);
 		}
 	}
@@ -261,6 +338,15 @@ void UPABGameInstance::JoinServer(int32 Index)
 	if (!Sessions.IsValid() || !Search.IsValid() || !Search->SearchResults.IsValidIndex(Index))
 	{
 		return;
+	}
+	if (FoundServers.IsValidIndex(Index))
+	{
+		const FPABServerEntry& Entry = FoundServers[Index];
+		if (Entry.bRequiresSameVersion && Entry.Version != GetGameVersion())
+		{
+			ShowVersionMismatch(Entry.Version);
+			return;
+		}
 	}
 	if (Sessions->GetNamedSession(NAME_GameSession))
 	{
@@ -299,7 +385,8 @@ void UPABGameInstance::JoinByAddress(const FString& Address)
 	if (APlayerController* PC = GetFirstLocalPlayerController())
 	{
 		StatusText = FString::Printf(TEXT("Connecting to %s..."), *Address);
-		PC->ClientTravel(Address, TRAVEL_Absolute);
+		// The host checks this in PreLogin (CheckJoinVersion).
+		PC->ClientTravel(FString::Printf(TEXT("%s?%s=%s"), *Address, VersionOption, *GetGameVersion()), TRAVEL_Absolute);
 	}
 }
 
@@ -315,13 +402,16 @@ void UPABGameInstance::LeaveToMenu()
 			Sessions->DestroySession(NAME_GameSession);
 		}
 	}
-	UGameplayStatics::OpenLevel(GetWorld(), FName(*MenuMap));
+	UGameplayStatics::OpenLevel(GetWorld(), FName(*GetMenuMap()));
 }
 
 void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error)
 {
-	StatusText = FString::Printf(TEXT("Connection lost: %s"), *Error);
 	bMatchInProgress = false;
+	if (!HandleVersionRejection(Error))
+	{
+		StatusText = FString::Printf(TEXT("Connection lost: %s"), *Error);
+	}
 	if (IOnlineSessionPtr Sessions = GetSessions())
 	{
 		if (Sessions->GetNamedSession(NAME_GameSession))
@@ -333,6 +423,9 @@ void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver
 
 void UPABGameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error)
 {
-	StatusText = FString::Printf(TEXT("Travel failed: %s"), *Error);
 	bMatchInProgress = false;
+	if (!HandleVersionRejection(Error))
+	{
+		StatusText = FString::Printf(TEXT("Travel failed: %s"), *Error);
+	}
 }

@@ -2,8 +2,10 @@
 #include "FX/PABVisuals.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Core/PABAssets.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -11,42 +13,34 @@ namespace PABVisuals
 {
 	const FName GeneratedTag(TEXT("PABGen"));
 
-	static const TCHAR* ToonPath = TEXT("/Game/PAB/Materials/M_PABToon.M_PABToon");
-	static const TCHAR* GlowPath = TEXT("/Game/PAB/Materials/M_PABGlow.M_PABGlow");
-	static const TCHAR* FallbackPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
-
-	static UMaterialInterface* LoadMaterialQuiet(const TCHAR* Path)
-	{
-		// Avoid log spam when the generated content does not exist yet.
-		if (UMaterialInterface* Found = FindObject<UMaterialInterface>(nullptr, Path))
-		{
-			return Found;
-		}
-		return LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
-	}
-
 	UStaticMesh* GetShape(EPABShape Shape)
 	{
-		const TCHAR* Path = nullptr;
+		const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+		if (!Assets)
+		{
+			return nullptr;
+		}
 		switch (Shape)
 		{
-		case EPABShape::Sphere:   Path = TEXT("/Engine/BasicShapes/Sphere.Sphere"); break;
-		case EPABShape::Cylinder: Path = TEXT("/Engine/BasicShapes/Cylinder.Cylinder"); break;
-		case EPABShape::Cone:     Path = TEXT("/Engine/BasicShapes/Cone.Cone"); break;
-		case EPABShape::Cube:     Path = TEXT("/Engine/BasicShapes/Cube.Cube"); break;
+		case EPABShape::Sphere:   return Assets->SphereMesh;
+		case EPABShape::Cylinder: return Assets->CylinderMesh;
+		case EPABShape::Cone:     return Assets->ConeMesh;
+		case EPABShape::Cube:     return Assets->CubeMesh;
 		}
-		return LoadObject<UStaticMesh>(nullptr, Path);
+		return nullptr;
 	}
 
 	UMaterialInterface* GetToonMaterial()
 	{
-		UMaterialInterface* M = LoadMaterialQuiet(ToonPath);
-		return M ? M : LoadMaterialQuiet(FallbackPath);
+		const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+		UMaterialInterface* M = Assets ? Assets->ToonMaterial.Get() : nullptr;
+		return M ? M : UMaterial::GetDefaultMaterial(MD_Surface);
 	}
 
 	UMaterialInterface* GetGlowMaterial()
 	{
-		UMaterialInterface* M = LoadMaterialQuiet(GlowPath);
+		const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+		UMaterialInterface* M = Assets ? Assets->GlowMaterial.Get() : nullptr;
 		return M ? M : GetToonMaterial();
 	}
 

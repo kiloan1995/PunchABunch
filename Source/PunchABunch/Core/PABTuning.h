@@ -113,4 +113,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelMass = 160.f;
 	/** Scales every shove (bumps, gadgets, blasts): lower = heavier-feeling barrel. */
 	UPROPERTY(Config, EditAnywhere, Category = "Burning Barrel") float BarrelPushScale = 0.4f;
+
+	// ---------- Network ----------
+	/**
+	 * A host lets players in only if their game version (Project Settings > Description > Project Version)
+	 * equals its own. Lobbies with another version still show up in the game list; joining one explains the
+	 * mismatch. Off: any version may join (only the engine build must match).
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Network") bool bRequireSameVersion = true;
 };

@@ -39,45 +39,33 @@ enum class EPABMusicSync : uint8
 	Layered
 };
 
-USTRUCT()
+/** One music loop. The three loops live in the asset library (UPABAssetLibrary, Core/PABAssets.h). */
+USTRUCT(BlueprintType)
 struct FPABMusicLoop
 {
 	GENERATED_BODY()
 
 	/** Looping music. A Sound Wave is forced to loop at runtime if its Looping flag is off. */
-	UPROPERTY(EditAnywhere, Category = "Music")
-	TSoftObjectPtr<USoundBase> Sound;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Music")
+	TObjectPtr<USoundBase> Sound;
 
-	UPROPERTY(EditAnywhere, Category = "Music", meta = (ClampMin = "0", ClampMax = "2"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Music", meta = (ClampMin = "0", ClampMax = "2"))
 	float Volume = 1.f;
 
 	/** Seconds this loop takes to fade in. The loop it replaces fades out over the same time. */
-	UPROPERTY(EditAnywhere, Category = "Music", meta = (ClampMin = "0", Units = "s"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Music", meta = (ClampMin = "0", Units = "s"))
 	float FadeInTime = 5.f;
 };
 
-/** Project Settings > Game > Punch A Bunch Music. */
+/** Project Settings > Game > Punch A Bunch Music. The loops themselves are in the asset library. */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Punch A Bunch Music"))
 class PUNCHABUNCH_API UPABMusicSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 
 public:
-	UPABMusicSettings();
 	static const UPABMusicSettings* Get() { return GetDefault<UPABMusicSettings>(); }
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
-
-	/** Main menu, lobby and scoreboards. */
-	UPROPERTY(Config, EditAnywhere, Category = "Loops")
-	FPABMusicLoop Calm;
-
-	/** Regular play. */
-	UPROPERTY(Config, EditAnywhere, Category = "Loops")
-	FPABMusicLoop Medium;
-
-	/** Action moments. */
-	UPROPERTY(Config, EditAnywhere, Category = "Loops")
-	FPABMusicLoop Quick;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Playback")
 	EPABMusicSync SyncMode = EPABMusicSync::Restart;
@@ -85,8 +73,6 @@ public:
 	/** After the last action moment ends, the quick loop keeps going this long, so short pauses in the action don't flip the music back and forth. */
 	UPROPERTY(Config, EditAnywhere, Category = "Playback", meta = (ClampMin = "0", Units = "s"))
 	float ActionHoldTime = 3.f;
-
-	const FPABMusicLoop& GetLoop(EPABMusicMood Mood) const;
 };
 
 /**
@@ -143,6 +129,8 @@ private:
 	};
 
 	void LoadSounds();
+	/** The loop for a mood from the asset library (an empty loop if there is no library). */
+	static const FPABMusicLoop& GetLoop(EPABMusicMood Mood);
 	UAudioComponent* StartLayer(int32 Index);
 	void StopLayer(int32 Index);
 

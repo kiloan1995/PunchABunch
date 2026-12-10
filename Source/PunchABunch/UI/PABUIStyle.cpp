@@ -16,6 +16,7 @@
 #include "Components/SizeBoxSlot.h"
 #include "Components/Spacer.h"
 #include "Components/TextBlock.h"
+#include "Core/PABAssets.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "FX/PABAudio.h"
@@ -56,13 +57,9 @@ namespace PABUI
 
 	FSlateFontInfo Font(int32 Size, FName Typeface)
 	{
-		// Alegreya (SIL OFL) composite font, imported by Scripts/Content/UI/import_ui_art.py.
-		static TWeakObjectPtr<const UObject> Cached;
-		if (!Cached.IsValid())
-		{
-			Cached = LoadObject<UFont>(nullptr, TEXT("/Game/PAB/UI/F_PAB.F_PAB"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		}
-		if (const UObject* Custom = Cached.Get())
+		// Alegreya (SIL OFL) composite font from the asset library (imported by Scripts/Content/UI/import_ui_art.py).
+		const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+		if (const UObject* Custom = Assets ? Assets->Font.Get() : nullptr)
 		{
 			return FSlateFontInfo(Custom, Size, Typeface);
 		}
@@ -87,8 +84,18 @@ namespace PABUI
 
 	UTexture2D* Tex(const TCHAR* Name)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/PAB/UI/Textures/%s.%s"), Name, Name);
-		return LoadObject<UTexture2D>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+		UTexture2D* Found = Assets ? Assets->UITextures.FindRef(FName(Name)) : nullptr;
+#if !UE_BUILD_SHIPPING
+		if (!Found && Assets)
+		{
+			static TSet<FName> Warned;
+			bool bAlreadyWarned = false;
+			Warned.Add(FName(Name), &bAlreadyWarned);
+			UE_CLOG(!bAlreadyWarned, LogTemp, Warning, TEXT("UI texture '%s' is not in the asset library (UITextures): add it, or it won't be packaged."), Name);
+		}
+#endif
+		return Found;
 	}
 
 	FSlateBrush TexBrush(const TCHAR* Name, const FVector2D& Size, const FMargin& Margin, const FLinearColor& Tint)

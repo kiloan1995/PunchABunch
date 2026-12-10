@@ -28,6 +28,7 @@ class PUNCHABUNCH_API APABLobbyGameMode : public AGameModeBase
 public:
 	APABLobbyGameMode();
 	virtual void BeginPlay() override;
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 	virtual void Logout(AController* Exiting) override;
 	virtual void Tick(float DeltaSeconds) override;
 

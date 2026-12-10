@@ -63,12 +63,14 @@ struct FPABArenaInfo
 {
 	FString Map;
 	FString Name;
+	/** 16:9 preview (owned by the asset library), or null. */
+	class UTexture2D* Thumbnail = nullptr;
 };
 
 namespace PAB
 {
-	/** Every arena the tournament can visit. Add new arena maps here. */
-	PUNCHABUNCH_API const TArray<FPABArenaInfo>& GetArenas();
+	/** Every arena the tournament can visit, from the asset library (UPABAssetLibrary::Arenas). Add new arena maps there. */
+	PUNCHABUNCH_API TArray<FPABArenaInfo> GetArenas();
 	/** Display name for an arena map path (long package name), empty if unknown. */
 	PUNCHABUNCH_API FString GetArenaNameForMap(const FString& Map);
 	/** Speed multipliers the lobby offers. */

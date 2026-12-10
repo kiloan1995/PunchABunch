@@ -30,6 +30,9 @@ private:
 	UWidget* BuildPlayPage();
 	void ShowPage(int32 Page);
 	void RebuildServerList();
+	/** Info dialog (UPABGameInstance::DialogTitle / DialogMessage) over the whole menu, with an OK button. */
+	UWidget* BuildDialog();
+	void UpdateDialog();
 	void CommitName();
 	class UPABGameInstance* GetGI() const;
 
@@ -44,5 +47,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UVerticalBox> ServerList;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusText;
 	UPROPERTY(Transient) TObjectPtr<UPABButton> RefreshButton;
+	UPROPERTY(Transient) TObjectPtr<UWidget> DialogLayer;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> DialogTitleText;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> DialogBodyText;
 	FDelegateHandle ListHandle;
 };
