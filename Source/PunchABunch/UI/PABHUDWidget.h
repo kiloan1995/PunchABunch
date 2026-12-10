@@ -5,75 +5,86 @@
 #include "Blueprint/UserWidget.h"
 #include "PABHUDWidget.generated.h"
 
-class UBorder;
-class UCanvasPanel;
-class UHorizontalBox;
-class UTextBlock;
-class UVerticalBox;
 class APABPlayerState;
-class UPABPauseMenuWidget;
+class UPanelWidget;
 class UPABButton;
-class UProgressBar;
+class UPABPauseMenuWidget;
+class UPABPlaque;
+class UPABPlayerCard;
+class UPABScoreRow;
+class UTextBlock;
+class UWidgetAnimation;
 
-/** In-game HUD: player cards with hat-lives, banner, scoreboard, pause menu. */
-UCLASS()
+/**
+ * In-game HUD (WBP_PAB_HUD): player cards with hat-lives, phase banner, out-of-bounds edges,
+ * scoreboard and the pause menu. Animations: BannerPop (played when the big banner text changes),
+ * ScoreboardIn (played when the scoreboard opens).
+ */
+UCLASS(Abstract)
 class PUNCHABUNCH_API UPABHUDWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
 public:
-	virtual bool Initialize() override;
 	void UpdateHUD(float DeltaTime);
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB HUD")
+	TSubclassOf<UPABPlayerCard> CardClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB HUD")
+	TSubclassOf<UPABScoreRow> ScoreRowClass;
+
+	/** Banner color when no player's house color applies. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PAB HUD")
+	FLinearColor BannerColor = FLinearColor::Yellow;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PAB HUD")
+	FLinearColor BannerRespawnColor = FLinearColor(0.8f, 0.6f, 1.f);
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PAB HUD")
+	FLinearColor BannerNeutralColor = FLinearColor::White;
+
+protected:
+	virtual void NativeOnInitialized() override;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPanelWidget> CardRow;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> BannerBig;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> BannerSmall;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> ThornText;
+	/** Out-of-bounds edges, designed at full strength; the code fades this widget's render opacity. */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UWidget> OutOfBounds;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UWidget> ScorePanel;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABPlaque> ScoreTitle;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABScoreRow> ScoreHeader;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPanelWidget> ScoreList;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UTextBlock> AwardsText;
+	/** Final scoreboard, host: takes everybody back to the lobby. */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABButton> LobbyButton;
+	/** Final scoreboard, guests: hold to leave the game (its Progress bar fills while held). */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABButton> LeaveHoldButton;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABPauseMenuWidget> PauseMenu;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidgetAnimOptional)) TObjectPtr<UWidgetAnimation> BannerPop;
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidgetAnimOptional)) TObjectPtr<UWidgetAnimation> ScoreboardIn;
+
 private:
-	static constexpr int32 MaxCards = 8;
+	static constexpr int32 MaxPlayers = 8;
 	static constexpr int32 MaxHats = 5;
+	static constexpr float LeaveHoldTime = 2.f;
 
-	struct FCard
-	{
-		UBorder* Root = nullptr;
-		UTextBlock* Name = nullptr;
-		UTextBlock* Wins = nullptr;
-		UBorder* Hats[MaxHats] = {};
-	};
-
-	static constexpr int32 NumScoreCols = 6;
-
-	struct FScoreRow
-	{
-		UBorder* Root = nullptr;
-		UTextBlock* Cols[NumScoreCols] = {};
-		class UImage* Badge = nullptr;
-	};
-
-	void Build();
 	void UpdateCards(const TArray<APABPlayerState*>& Players);
 	void UpdateScoreboard(bool bVisible);
 	void UpdateLeaveHold(float DeltaTime);
 	void SetBanner(const FString& Big, const FString& Small, const FLinearColor& Color);
 
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> Root;
-	UBorder* OOBEdges[4] = {};
+	UPROPERTY(Transient) TArray<TObjectPtr<UPABPlayerCard>> Cards;
+	UPROPERTY(Transient) TArray<TObjectPtr<UPABScoreRow>> ScoreRows;
+
 	float OOBShown = 0.f;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> BannerBig;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> BannerSmall;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> ThornText;
-	UPROPERTY(Transient) TObjectPtr<UBorder> ScorePanel;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> ScoreTitle;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> AwardsText;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> LobbyButton;
-	/** Guests on the final scoreboard: hold to leave the game and go to the main menu. */
-	UPROPERTY(Transient) TObjectPtr<UPABButton> LeaveHoldButton;
-	UPROPERTY(Transient) TObjectPtr<UProgressBar> LeaveHoldProgress;
-	static constexpr float LeaveHoldTime = 2.f;
 	float LeaveHeld = 0.f;
 	bool bLobbyRequested = false;
 	bool bLeaving = false;
-	UPROPERTY(Transient) TObjectPtr<UPABPauseMenuWidget> PauseMenu;
+	bool bScoreboardShown = false;
 	int32 LastCountdownBeat = -1;
-
-	FCard Cards[MaxCards];
-	FScoreRow ScoreRows[MaxCards + 1];
 	float FlyTextTime = 0.f;
 	int32 LastPhase = -1;
 };

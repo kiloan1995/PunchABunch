@@ -3,6 +3,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Core/PABAssets.h"
 #include "Core/PABGameInstance.h"
 #include "Core/PABLoadingScreen.h"
 #include "EngineUtils.h"
@@ -46,7 +47,11 @@ void APABMenuPlayerController::BeginPlay()
 	{
 		Music->SetBaseMood(EPABMusicMood::Calm);
 	}
-	Menu = CreateWidget<UPABMainMenuWidget>(this, UPABMainMenuWidget::StaticClass());
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	if (Assets && Assets->MainMenuWidget)
+	{
+		Menu = CreateWidget<UPABMainMenuWidget>(this, Assets->MainMenuWidget);
+	}
 	if (Menu)
 	{
 		Menu->AddToViewport();

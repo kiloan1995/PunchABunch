@@ -99,7 +99,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - **Content:**
   - `Scripts/Content/make_content.py` generates the materials (toon, glow, outline post-process) and the maps.
   - The blockout visuals are engine basic shapes. To swap in real art, replace the parts in `APABRider` and `APABArenaIsland` with your meshes, or use Niagara in place of `UPABParticles`.
-- **Fonts:** import a rounded font (for example an OFL font such as Fredoka or Baloo) as `/Game/PAB/UI/F_PAB` and the UI picks it up automatically.
+- **UI:** every screen is a Widget Blueprint in `/Game/PAB/UI/Widgets` (look, layout, fonts, animations); the C++ classes in `Source/PunchABunch/UI` only bind to the named widgets and hold the logic. Reusable parts: `WBP_PAB_Button` (+ `ServerEntry`, `HoldButton`, `IconButton`, `Tab`, `ArrowLeft/Right`), `WBP_PAB_Selector(Compact)`, `WBP_PAB_Slider`, `WBP_PAB_Plaque`, the lobby rows, HUD card and score rows.
 
 ## Menus & flow
 - **Main menu:** Play / Options / Quit.

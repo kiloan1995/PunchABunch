@@ -5,7 +5,7 @@ Creates (or refills) /Game/PAB/Data/DA_PAB_Assets, the UPABAssetLibrary (Source/
 that holds every asset the C++ code uses. Packaging cooks this data asset and everything it references:
 an asset the code needs but this library does not list is NOT packaged.
 
-When code starts using a new asset (sound, UI texture, arena map, ...), add it to the lists below and run
+When code starts using a new asset (sound, screen widget, arena map, ...), add it to the lists below and run
 this again, or edit DA_PAB_Assets in the editor. Entries that already exist in the asset but are not listed
 here are kept, so hand edits survive a rerun.
 
@@ -50,31 +50,17 @@ OBJECTS = {
     "cylinder_mesh": "/Engine/BasicShapes/Cylinder",
     "cone_mesh": "/Engine/BasicShapes/Cone",
     "cube_mesh": "/Engine/BasicShapes/Cube",
-    "font": "/Game/PAB/UI/F_PAB",
+    "loading_screen_image": "/Game/PAB/UI/Textures/T_UI_LoadingScreen",
+    "loading_spinner": "/Game/PAB/UI/Textures/T_UI_LoadingSpinner",
 }
 
-# UI textures the code asks for by name (UI/PABUIStyle.cpp, the widgets). Keep in sync with the code:
-# a missing one logs "UI texture '...' is not in the asset library" in editor/development builds.
-UI_TEXTURE_DIR = "/Game/PAB/UI/Textures"
-UI_TEXTURES = [
-    "T_UI_ArrowLeft", "T_UI_ArrowRight",
-    "T_UI_BtnPrimary_Normal", "T_UI_BtnPrimary_Hover", "T_UI_BtnPrimary_Pressed", "T_UI_BtnPrimary_Disabled",
-    "T_UI_BtnSecondary_Normal", "T_UI_BtnSecondary_Hover", "T_UI_BtnSecondary_Pressed", "T_UI_BtnSecondary_Disabled",
-    "T_UI_BtnSquare_Normal", "T_UI_BtnSquare_Hover", "T_UI_BtnSquare_Pressed",
-    "T_UI_Crest", "T_UI_IconBack", "T_UI_IconCheck", "T_UI_IconDoor", "T_UI_IconGear", "T_UI_IconPeople",
-    "T_UI_IconPlay", "T_UI_IconStar", "T_UI_Inset",
-    "T_UI_NubCopper_L", "T_UI_NubCopper_R", "T_UI_NubGold_L", "T_UI_NubGold_R",
-    "T_UI_Panel", "T_UI_Pendant", "T_UI_Plaque",
-    "T_UI_Rank1", "T_UI_Rank2", "T_UI_Rank3", "T_UI_RankN",
-    "T_UI_Ribbon", "T_UI_ScoreRow", "T_UI_ScoreRow_Me",
-    "T_UI_SliderBar", "T_UI_SliderFill", "T_UI_SliderThumb", "T_UI_Sparkle",
-    "T_UI_Tab_Hover", "T_UI_Tab_Normal", "T_UI_Tab_Selected", "T_UI_TextField",
-    # lobby (UI/PABLobbyWidget.cpp)
-    "T_UI_IconCrown", "T_UI_IconHourglass", "T_UI_IconHeart", "T_UI_IconBolt", "T_UI_IconHat", "T_UI_IconRefresh",
-    "T_UI_AvatarFrame", "T_UI_AvatarHat", "T_UI_EmptySlot", "T_UI_ReadyBadge", "T_UI_ArenaRandom",
-    # loading screen (UI/SPABLoadingScreen.cpp)
-    "T_UI_LoadingScreen", "T_UI_LoadingSpinner",
-]
+# Screens the code creates (property -> Widget Blueprint). Their look, and every UI texture and font they use,
+# is designed in these Blueprints (/Game/PAB/UI/Widgets); they are cooked through this reference.
+WIDGETS = {
+    "main_menu_widget": "/Game/PAB/UI/Widgets/WBP_PAB_MainMenu",
+    "lobby_widget": "/Game/PAB/UI/Widgets/WBP_PAB_Lobby",
+    "hud_widget": "/Game/PAB/UI/Widgets/WBP_PAB_HUD",
+}
 
 missing = []
 
@@ -132,15 +118,13 @@ def main():
     for prop, path in OBJECTS.items():
         lib.set_editor_property(prop, load(path))
 
-    textures = dict(lib.get_editor_property("ui_textures").items())
-    for name in UI_TEXTURES:
-        tex = load(f"{UI_TEXTURE_DIR}/{name}")
-        if tex:
-            textures[name] = tex
-    lib.set_editor_property("ui_textures", textures)
+    for prop, path in WIDGETS.items():
+        bp = load(path)
+        if bp:
+            lib.set_editor_property(prop, bp.generated_class())
 
     unreal.EditorAssetLibrary.save_loaded_asset(lib, only_if_is_dirty=False)
-    unreal.log(f"PAB asset library saved: {len(arenas)} arenas, {len(sfx)} sounds, {len(textures)} UI textures")
+    unreal.log(f"PAB asset library saved: {len(arenas)} arenas, {len(sfx)} sounds, {len(WIDGETS)} screens")
     if missing:
         unreal.log_error("PAB asset library: missing assets:\n  " + "\n  ".join(missing))
 

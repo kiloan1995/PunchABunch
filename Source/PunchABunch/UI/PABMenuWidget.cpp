@@ -2,11 +2,6 @@
 #include "UI/PABMenuWidget.h"
 
 #include "Animation/WidgetAnimation.h"
-#include "Blueprint/WidgetTree.h"
-#include "Channels/MovieSceneFloatChannel.h"
-#include "MovieScene.h"
-#include "Sections/MovieSceneFloatSection.h"
-#include "Tracks/MovieSceneFloatTrack.h"
 
 namespace
 {
@@ -16,54 +11,14 @@ namespace
 	}
 }
 
-bool UPABMenuWidget::Initialize()
-{
-	const bool bResult = Super::Initialize();
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		BuildMenu();
-	}
-	return bResult;
-}
-
-void UPABMenuWidget::CreateFadeAnimation()
-{
-	// What the UMG designer makes for a fade, built in code since the menus have no Blueprint:
-	// a render opacity track bound to the user widget itself (the root binding).
-	FadeAnim = NewObject<UWidgetAnimation>(this, TEXT("MenuFade"), RF_Transient);
-	UMovieScene* Scene = NewObject<UMovieScene>(FadeAnim, NAME_None, RF_Transient);
-	FadeAnim->MovieScene = Scene;
-
-	const FFrameRate TickRate(24000, 1);
-	Scene->SetTickResolutionDirectly(TickRate);
-	Scene->SetDisplayRate(FFrameRate(60, 1));
-	const FFrameNumber End = (FadeTime * TickRate).RoundToFrame();
-	Scene->SetPlaybackRange(FFrameNumber(0), End.Value);
-
-	const FGuid Binding = Scene->AddPossessable(GetName(), GetClass());
-	FadeAnim->BindPossessableObject(Binding, *this, this);
-
-	UMovieSceneFloatTrack* Track = Scene->AddTrack<UMovieSceneFloatTrack>(Binding);
-	Track->SetPropertyNameAndPath(TEXT("RenderOpacity"), TEXT("RenderOpacity"));
-	UMovieSceneFloatSection* Section = CastChecked<UMovieSceneFloatSection>(Track->CreateNewSection());
-	Section->SetRange(TRange<FFrameNumber>::All());
-	Section->GetChannel().AddLinearKey(FFrameNumber(0), 0.f);
-	Section->GetChannel().AddLinearKey(End, 1.f);
-	Track->AddSection(*Section);
-}
-
 void UPABMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	if (!FadeAnim)
-	{
-		CreateFadeAnimation();
-	}
 	bShown = !IsHiddenState(GetVisibility());
+	FadeAlpha = FadeIn ? 0.f : 1.f;
 	if (bShown)
 	{
-		SetRenderOpacity(0.f);
-		FadeIn();
+		PlayFadeIn();
 	}
 }
 
@@ -83,7 +38,16 @@ void UPABMenuWidget::NativeDestruct()
 	}
 	bHideAfterFade = false;
 	Super::NativeDestruct();
-	SetRenderOpacity(1.f);
+}
+
+float UPABMenuWidget::GetFadeAlpha() const
+{
+	if (FadeIn && IsAnimationPlaying(FadeIn))
+	{
+		const float End = FadeIn->GetEndTime();
+		return End > 0.f ? FMath::Clamp(GetAnimationCurrentTime(FadeIn) / End, 0.f, 1.f) : 1.f;
+	}
+	return FadeAlpha;
 }
 
 void UPABMenuWidget::ShowMenu()
@@ -93,7 +57,7 @@ void UPABMenuWidget::ShowMenu()
 	if (IsHiddenState(GetVisibility()))
 	{
 		SetVisibility(VisibleState);
-		SetRenderOpacity(0.f);
+		FadeAlpha = FadeIn ? 0.f : 1.f;
 	}
 	if (!IsConstructed())
 	{
@@ -103,7 +67,7 @@ void UPABMenuWidget::ShowMenu()
 	{
 		return; // the switch fades back in by itself
 	}
-	FadeIn();
+	PlayFadeIn();
 }
 
 void UPABMenuWidget::HideMenu()
@@ -123,7 +87,7 @@ void UPABMenuWidget::HideMenu()
 		return;
 	}
 	bHideAfterFade = true;
-	FadeOut();
+	PlayFadeOut();
 }
 
 void UPABMenuWidget::SwitchMenu(TFunction<void()> Apply)
@@ -138,37 +102,42 @@ void UPABMenuWidget::SwitchMenu(TFunction<void()> Apply)
 		return;
 	}
 	PendingSwitches.Add(MoveTemp(Apply));
-	FadeOut();
+	PlayFadeOut();
 }
 
 bool UPABMenuWidget::IsOnScreen() const
 {
-	return IsConstructed() && FadeAnim && !IsHiddenState(GetVisibility());
+	return IsConstructed() && FadeIn && !IsHiddenState(GetVisibility());
 }
 
-void UPABMenuWidget::FadeIn()
+void UPABMenuWidget::PlayFadeIn()
 {
 	if (bInputBlocked)
 	{
 		bInputBlocked = false;
 		SetVisibility(VisibleState);
 	}
-	Fade = EFade::In;
-	if (IsAnimationPlaying(FadeAnim))
+	if (!FadeIn)
 	{
-		PlayAnimationForward(FadeAnim); // turns a running fade-out around where it is
+		Fade = EFade::None;
+		return;
 	}
-	else if (GetRenderOpacity() >= 1.f)
+	Fade = EFade::In;
+	if (IsAnimationPlaying(FadeIn))
+	{
+		PlayAnimationForward(FadeIn); // turns a running fade-out around where it is
+	}
+	else if (FadeAlpha >= 1.f)
 	{
 		Fade = EFade::None;
 	}
 	else
 	{
-		PlayAnimation(FadeAnim, GetRenderOpacity() * FadeTime, 1, EUMGSequencePlayMode::Forward);
+		PlayAnimation(FadeIn, FadeAlpha * FadeIn->GetEndTime(), 1, EUMGSequencePlayMode::Forward);
 	}
 }
 
-void UPABMenuWidget::FadeOut()
+void UPABMenuWidget::PlayFadeOut()
 {
 	if (!bInputBlocked)
 	{
@@ -178,33 +147,35 @@ void UPABMenuWidget::FadeOut()
 		SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 	Fade = EFade::Out;
-	if (IsAnimationPlaying(FadeAnim))
+	if (IsAnimationPlaying(FadeIn))
 	{
-		PlayAnimationReverse(FadeAnim); // turns a running fade-in around where it is
+		PlayAnimationReverse(FadeIn); // turns a running fade-in around where it is
 	}
-	else if (GetRenderOpacity() <= 0.f)
+	else if (GetFadeAlpha() <= 0.f)
 	{
 		OnFadedOut();
 	}
 	else
 	{
-		PlayAnimation(FadeAnim, 0.f, 1, EUMGSequencePlayMode::Reverse);
+		PlayAnimation(FadeIn, 0.f, 1, EUMGSequencePlayMode::Reverse);
 	}
 }
 
 void UPABMenuWidget::OnAnimationFinished_Implementation(const UWidgetAnimation* Animation)
 {
 	Super::OnAnimationFinished_Implementation(Animation);
-	if (Animation != FadeAnim)
+	if (Animation != FadeIn)
 	{
 		return;
 	}
 	if (Fade == EFade::In)
 	{
+		FadeAlpha = 1.f;
 		Fade = EFade::None;
 	}
 	else if (Fade == EFade::Out)
 	{
+		FadeAlpha = 0.f;
 		OnFadedOut();
 	}
 }
@@ -237,5 +208,5 @@ void UPABMenuWidget::OnFadedOut()
 	Fade = EFade::In;
 	// Usually called from the fade-out's finish callback: its state is stopped and pending delete,
 	// so PlayAnimation starts a fresh state right away (QueuePlay* would wait for a later widget tick).
-	PlayAnimation(FadeAnim, 0.f, 1, EUMGSequencePlayMode::Forward);
+	PlayAnimation(FadeIn, 0.f, 1, EUMGSequencePlayMode::Forward);
 }

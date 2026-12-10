@@ -2,21 +2,25 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/PABMenuWidget.h"
-#include "UI/PABUIStyle.h"
+#include "Blueprint/UserWidget.h"
 #include "PABOptionsWidget.generated.h"
 
+class UPABButton;
+class UPABSelector;
+class UPABSlider;
 class UTextBlock;
 class UWidgetSwitcher;
 
-/** Graphics & audio options. Used by the main menu and the in-game pause menu. */
-UCLASS()
-class PUNCHABUNCH_API UPABOptionsWidget : public UPABMenuWidget
+/**
+ * Graphics & audio settings (WBP_PAB_Options). Used by the main menu, the lobby and the pause menu.
+ * The tabs switch the Pages switcher: 0 Video, 1 Quality, 2 Audio.
+ */
+UCLASS(Abstract)
+class PUNCHABUNCH_API UPABOptionsWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
 public:
-
 	/** Called when the player presses Back (settings are already saved). */
 	TFunction<void()> OnBack;
 
@@ -24,42 +28,45 @@ public:
 	void Refresh();
 
 protected:
-	virtual void BuildMenu() override;
+	virtual void NativeOnInitialized() override;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UWidgetSwitcher> Pages;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabVideo;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabQuality;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabAudio;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UTextBlock> Status;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> WindowMode;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> Resolution;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> VSync;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> FrameLimit;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> AntiAliasing;
+	/** TAA upsampling; only enabled while TAA is the selected method. */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> Upsampling;
+
+	/** Overall preset: Low..Cinematic, or Custom when the groups below differ. */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> Quality;
+	/** View distance scalability group (mesh LOD and draw distances). */
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> MeshQuality;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> TextureQuality;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> ShadingQuality;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> ShadowQuality;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSlider> MasterVolume;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSlider> MusicVolume;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSlider> SfxVolume;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> BackButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> ResetButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> ApplyButton;
 
 private:
 	void ShowTab(int32 Tab);
 	void ApplyGraphics();
 	void ResetDefaults();
-	UWidget* Row(const FString& Label, UWidget* Control);
-
-	UPROPERTY(Transient) TObjectPtr<UWidgetSwitcher> Pages;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> TabGraphics;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> TabQuality;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> TabAudio;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> Status;
-	UPROPERTY(Transient) TObjectPtr<UPABSlider> MasterSlider;
-	UPROPERTY(Transient) TObjectPtr<UPABSlider> MusicSlider;
-	UPROPERTY(Transient) TObjectPtr<UPABSlider> SfxSlider;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> MasterValue;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> MusicValue;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> SfxValue;
-
-	TSharedPtr<FPABSelector> WindowMode;
-	TSharedPtr<FPABSelector> Resolution;
-	/** Overall preset: Low..Cinematic, or Custom when the groups below differ. */
-	TSharedPtr<FPABSelector> Quality;
-	TSharedPtr<FPABSelector> MeshQuality;    // view distance scalability group (mesh LOD and draw distances)
-	TSharedPtr<FPABSelector> TextureQuality;
-	TSharedPtr<FPABSelector> ShadingQuality;
-	TSharedPtr<FPABSelector> ShadowQuality;
-	TSharedPtr<FPABSelector> AntiAliasing;
-	/** TAA upsampling; only enabled while TAA is the selected method. */
-	TSharedPtr<FPABSelector> Upsampling;
 	void UpdateUpsamplingEnabled();
 	/** Sets the preset selector to the common level of the groups, or Custom. */
 	void SyncPresetFromGroups();
-	TSharedPtr<FPABSelector> VSync;
-	TSharedPtr<FPABSelector> FrameLimit;
 
 	TArray<FIntPoint> Resolutions;
 	float LastSfxPreview = 0.f;

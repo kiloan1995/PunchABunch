@@ -3,24 +3,27 @@
 
 #include "CoreMinimal.h"
 #include "UI/PABMenuWidget.h"
-#include "UI/PABUIStyle.h"
 #include "PABLobbyWidget.generated.h"
 
-class UBorder;
-class UCanvasPanel;
-class UImage;
-class UTextBlock;
-class UVerticalBox;
 class APABLobbyPlayerController;
 class APABPlayerState;
+class UBorder;
+class UImage;
+class UPanelWidget;
+class UPABButton;
+class UPABLobbyPlayerRow;
+class UPABOptionsWidget;
+class UPABPlaque;
+class UPABSelector;
+class UTextBlock;
 class UTexture2D;
 
 /**
- * Lobby screen in two layouts: the host's (Artboard/styles_lobby_host: rules on the left, arena card
- * bottom-left, wizards top-right, big Start button) and a guest's (Artboard/styles_lobby_client: logo and
- * buttons on the left, arena card and wizards on the right). The one for the local player's role is shown.
+ * Lobby screen (WBP_PAB_Lobby) in two layouts: HostLayer (Artboard/styles_lobby_host: rules, arena card,
+ * wizards, Start) and ClientLayer (Artboard/styles_lobby_client: logo, Ready / Settings / Leave, arena card,
+ * wizards). The one for the local player's role is shown; Options replaces MainLayer while open.
  */
-UCLASS()
+UCLASS(Abstract)
 class PUNCHABUNCH_API UPABLobbyWidget : public UPABMenuWidget
 {
 	GENERATED_BODY()
@@ -28,84 +31,86 @@ class PUNCHABUNCH_API UPABLobbyWidget : public UPABMenuWidget
 public:
 	void UpdateLobby();
 
+	/** Player rows made for HostPlayerList / ClientPlayerList. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby")
+	TSubclassOf<UPABLobbyPlayerRow> HostRowClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby")
+	TSubclassOf<UPABLobbyPlayerRow> ClientRowClass;
+
+	/** Arena card picture while the arenas are played in random order. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby")
+	TObjectPtr<UTexture2D> RandomArenaThumbnail;
+
+	/** Lines the status chip cycles through. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby")
+	TArray<FText> Tips;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB Lobby", meta = (ClampMin = 1))
+	float TipInterval = 7.f;
+
 protected:
-	virtual void BuildMenu() override;
+	virtual void NativeOnInitialized() override;
+
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby", meta = (BindWidget)) TObjectPtr<UWidget> MainLayer;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby", meta = (BindWidget)) TObjectPtr<UWidget> HostLayer;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby", meta = (BindWidget)) TObjectPtr<UWidget> ClientLayer;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby", meta = (BindWidget)) TObjectPtr<UPABOptionsWidget> Options;
+
+	// Host layout
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> HostBackButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> HostSettingsButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> ArenaPrev;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> ArenaNext;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> ArenaValue;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABSelector> LivesSelector;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABSelector> SpeedSelector;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> HostColorPrev;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> HostColorNext;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UBorder> HostColorSwatch;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostColorName;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostArenaTitle;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UImage> HostThumb;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostRoundsText;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostPlayersHeading;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPanelWidget> HostPlayerList;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UPABButton> StartButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostStatus;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Host", meta = (BindWidget)) TObjectPtr<UTextBlock> HostTip;
+
+	// Client layout
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABButton> ReadyButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABButton> ClientSettingsButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABButton> LeaveButton;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABButton> ClientColorPrev;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABButton> ClientColorNext;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UBorder> ClientColorSwatch;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientColorName;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientArenaTitle;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UImage> ClientThumb;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientRoundsValue;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientLivesValue;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientSpeedValue;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPABPlaque> ClientPlayersPlaque;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UPanelWidget> ClientPlayerList;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientStatus;
+	UPROPERTY(BlueprintReadOnly, Category = "PAB Lobby|Client", meta = (BindWidget)) TObjectPtr<UTextBlock> ClientTip;
 
 private:
 	static constexpr int32 MaxRows = 8;
 
-	/** One wizard in the player list (host and client rows use different parts). */
-	struct FPlayerRow
-	{
-		UWidget* Root = nullptr;
-		/** Portrait: house-colored disc + tinted hat in a gold ring; Empty replaces it for an open seat. */
-		UWidget* Portrait = nullptr;
-		UBorder* Disc = nullptr;
-		UImage* Hat = nullptr;
-		UImage* Empty = nullptr;
-		UTextBlock* Name = nullptr;
-		/** Host layout: ready dot and the "Host" tag. */
-		UBorder* Dot = nullptr;
-		UWidget* HostTag = nullptr;
-		/** Client layout: crown left of the host, ready badge / hourglass on the right. */
-		UImage* Crown = nullptr;
-		UImage* Badge = nullptr;
-		UImage* Waiting = nullptr;
-	};
-
-	/** Widgets of one layout that UpdateLobby fills. */
-	struct FView
-	{
-		UWidget* Layer = nullptr;
-		UTextBlock* ArenaTitle = nullptr;
-		UImage* Thumb = nullptr;
-		UTextBlock* PlayersHeading = nullptr;
-		UBorder* ColorSwatch = nullptr;
-		UTextBlock* ColorName = nullptr;
-		FPlayerRow Rows[MaxRows];
-	};
-
-	UWidget* BuildHost();
-	UWidget* BuildClient();
-	/** Gold ring portrait for a player row. */
-	UWidget* MakePortrait(FPlayerRow& Row, float Size);
-	/** "◀ swatch ▶" house color picker in a compact settings row. */
-	UWidget* MakeColorRow(FView& View, float Width);
-	/** Compact row: icon, label, then a control on the right. */
-	UWidget* MakeCompactRow(const TCHAR* IconTex, const FString& Label, UWidget* Control, float Height);
-	void UpdateView(FView& View, const TArray<const APABPlayerState*>& Players, const APABPlayerState* Me, bool bHostLayout);
-	void SetThumbnail(UImage* Image, UTexture2D* Texture, const FVector2D& Size, bool bPortraitCrop);
+	void FillRows(UPanelWidget* List, TSubclassOf<UPABLobbyPlayerRow> RowClass, TArray<TObjectPtr<UPABLobbyPlayerRow>>& OutRows);
+	/** Shows the arena picture in a thumbnail; the designed brush's size decides the crop (centre slice of the 16:9 picture). */
+	static void SetThumbnail(UImage* Image, UTexture2D* Texture);
 	/** Fades between the lobby and the settings screen. */
 	void ShowOptions(bool bShow);
 	void ApplyOptions(bool bShow);
+	void SetTip(int32 Index);
 	APABLobbyPlayerController* GetPC() const;
 
-	UPROPERTY(Transient) TObjectPtr<UWidget> MainLayer;
-	UPROPERTY(Transient) TObjectPtr<class UPABOptionsWidget> Options;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusText;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> TipText;
-	UPROPERTY(Transient) TObjectPtr<class UCanvasPanelSlot> StatusSlot;
-
-	// Host layout
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> HostArenaValue;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> HostArenaPrev;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> HostArenaNext;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> HostRoundsText;
-	UPROPERTY(Transient) TObjectPtr<UPABButton> StartButton;
-
-	// Client layout
-	UPROPERTY(Transient) TObjectPtr<UPABButton> ReadyButton;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> ClientRoundsValue;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> ClientLivesValue;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> ClientSpeedValue;
-
-	FView HostView;
-	FView ClientView;
-	TSharedPtr<FPABSelector> LivesSel;
-	TSharedPtr<FPABSelector> SpeedSel;
-	UTexture2D* ShownThumb = nullptr;
+	UPROPERTY(Transient) TArray<TObjectPtr<UPABLobbyPlayerRow>> HostRows;
+	UPROPERTY(Transient) TArray<TObjectPtr<UPABLobbyPlayerRow>> ClientRows;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> ShownThumb;
 	bool bLastReady = false;
-	bool bLastHost = false;
 	int32 TipIndex = 0;
 	float TipTimer = 0.f;
 };

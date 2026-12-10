@@ -3,6 +3,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Core/PABAssets.h"
 #include "Core/PABGameInstance.h"
 #include "Core/PABLoadingScreen.h"
 #include "Core/PABPlayerState.h"
@@ -261,7 +262,11 @@ void APABLobbyPlayerController::BeginPlay()
 	{
 		Music->SetBaseMood(EPABMusicMood::Calm);
 	}
-	Widget = CreateWidget<UPABLobbyWidget>(this, UPABLobbyWidget::StaticClass());
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	if (Assets && Assets->LobbyWidget)
+	{
+		Widget = CreateWidget<UPABLobbyWidget>(this, Assets->LobbyWidget);
+	}
 	if (Widget)
 	{
 		Widget->AddToViewport();

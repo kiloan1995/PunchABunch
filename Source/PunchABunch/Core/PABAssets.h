@@ -9,7 +9,9 @@
 #include "Subsystems/EngineSubsystem.h"
 #include "PABAssets.generated.h"
 
-class UFont;
+class UPABHUDWidget;
+class UPABLobbyWidget;
+class UPABMainMenuWidget;
 class UMaterialInterface;
 class USoundBase;
 class UStaticMesh;
@@ -100,14 +102,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visuals")
 	TObjectPtr<UStaticMesh> CubeMesh;
 
-	// ---- UI (UI/PABUIStyle)
-	/** Composite font with the typefaces Regular, Bold, ExtraBold and Black. */
+	// ---- UI (the look of every screen lives in these Widget Blueprints, under /Game/PAB/UI/Widgets)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TObjectPtr<UFont> Font;
+	TSubclassOf<UPABMainMenuWidget> MainMenuWidget;
 
-	/** UI textures, keyed by the name the code asks for (the asset name, e.g. T_UI_Panel). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TMap<FName, TObjectPtr<UTexture2D>> UITextures;
+	TSubclassOf<UPABLobbyWidget> LobbyWidget;
+
+	/** In-game HUD, with the pause menu inside. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UPABHUDWidget> HUDWidget;
+
+	/** Loading screen (Slate, UI/SPABLoadingScreen): full-screen picture and the spinner over it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TObjectPtr<UTexture2D> LoadingScreenImage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TObjectPtr<UTexture2D> LoadingSpinner;
 
 	const FPABMusicLoop& GetMusicLoop(EPABMusicMood Mood) const;
 };

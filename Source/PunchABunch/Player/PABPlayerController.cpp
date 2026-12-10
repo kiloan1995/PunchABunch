@@ -2,6 +2,7 @@
 #include "Player/PABPlayerController.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Core/PABAssets.h"
 #include "Core/PABGameInstance.h"
 #include "Core/PABGameMode.h"
 #include "Core/PABGameState.h"
@@ -115,9 +116,10 @@ void APABPlayerController::EnsureHUD()
 	{
 		return;
 	}
-	if (!HUDWidget)
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	if (!HUDWidget && Assets && Assets->HUDWidget)
 	{
-		HUDWidget = CreateWidget<UPABHUDWidget>(this, UPABHUDWidget::StaticClass());
+		HUDWidget = CreateWidget<UPABHUDWidget>(this, Assets->HUDWidget);
 	}
 	if (HUDWidget && !HUDWidget->IsInViewport())
 	{

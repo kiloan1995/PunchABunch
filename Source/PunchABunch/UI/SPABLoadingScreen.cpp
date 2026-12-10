@@ -3,7 +3,7 @@
 
 #include "Engine/Texture2D.h"
 #include "Styling/CoreStyle.h"
-#include "UI/PABUIStyle.h"
+#include "Core/PABAssets.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -25,17 +25,27 @@ void SPABLoadingScreen::Construct(const FArguments& InArgs)
 	// Covers everything below it and takes the clicks, so menus under the fade can't be used.
 	SetVisibility(EVisibility::Visible);
 
-	if (UTexture2D* Image = PABUI::Tex(TEXT("T_UI_LoadingScreen")))
+	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+	if (UTexture2D* Image = Assets ? Assets->LoadingScreenImage.Get() : nullptr)
 	{
 		ImageBrush.SetResourceObject(Image);
 		ImageBrush.ImageSize = FVector2D(Image->GetSizeX(), Image->GetSizeY());
 	}
 	else
 	{
-		ImageBrush = PABUI::RoundedBrush(PABUI::Night, 0.f); // before the art is imported
+		ImageBrush = *FCoreStyle::Get().GetBrush("WhiteBrush"); // no picture: plain night blue
+		ImageBrush.TintColor = FSlateColor(FLinearColor(0.03f, 0.02f, 0.1f, 1.f));
 		ImageBrush.ImageSize = FVector2D(1920.f, 1080.f);
 	}
-	SpinnerBrush = PABUI::TexBrush(TEXT("T_UI_LoadingSpinner"), FVector2D(SpinnerSize));
+	if (UTexture2D* Spinner = Assets ? Assets->LoadingSpinner.Get() : nullptr)
+	{
+		SpinnerBrush.SetResourceObject(Spinner);
+		SpinnerBrush.ImageSize = FVector2D(SpinnerSize);
+	}
+	else
+	{
+		SpinnerBrush.DrawAs = ESlateBrushDrawType::NoDrawType;
+	}
 
 	TSharedRef<SImage> Spinner = SNew(SImage)
 		.Image(&SpinnerBrush)

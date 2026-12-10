@@ -306,7 +306,7 @@ def corner_claws(cv, x0, y0, x1, y1, c, metal, size, seed=0):
 
 # ------------------------------------------------------------------------------------ buttons
 
-# Button textures are 2x their UMG size (ButtonSize in PABUIStyle.cpp = 256 x 80).
+# Button textures are 2x their UMG size (the button brushes in WBP_PAB_Button are 256 x 80).
 BTN_W, BTN_H = 512, 160
 BTN_PAD_X, BTN_PAD_Y = 32, 24  # transparent room for claws and glow (UMG: 16 x 12)
 BTN_CHAMFER = 22
