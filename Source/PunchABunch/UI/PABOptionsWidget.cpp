@@ -17,6 +17,8 @@ namespace
 {
 	const float FrameLimits[] = { 30.f, 60.f, 90.f, 120.f, 144.f, 165.f, 240.f, 0.f };
 	const EWindowMode::Type WindowModes[] = { EWindowMode::Fullscreen, EWindowMode::WindowedFullscreen, EWindowMode::Windowed };
+	// Selector order. MSAA is left out: it needs forward shading and we render deferred.
+	const EAntiAliasingMethod AAMethods[] = { AAM_None, AAM_FXAA, AAM_TemporalAA, AAM_TSR, AAM_SMAA };
 
 	FString Percent(float V)
 	{
@@ -71,7 +73,7 @@ void UPABOptionsWidget::Build()
 	UBorder* List = PABUI::InsetPanel(T, 30.f);
 	Pages = T->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass());
 	List->SetContent(Pages);
-	V->AddChildToVerticalBox(PABUI::Sized(T, List, 0.f, 380.f));
+	V->AddChildToVerticalBox(PABUI::Sized(T, List, 0.f, 440.f));
 
 	// ---------------- Video ----------------
 	UVerticalBox* G = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -79,10 +81,15 @@ void UPABOptionsWidget::Build()
 	Resolution = FPABSelector::Make(T, { TEXT("-") }, 0, 400.f, nullptr, 54.f, 28);
 	VSync = FPABSelector::Make(T, { TEXT("Off"), TEXT("On") }, 0, 400.f, nullptr, 54.f, 28);
 	FrameLimit = FPABSelector::Make(T, { TEXT("30"), TEXT("60"), TEXT("90"), TEXT("120"), TEXT("144"), TEXT("165"), TEXT("240"), TEXT("Unlimited") }, 7, 400.f, nullptr, 54.f, 28);
+	AntiAliasing = FPABSelector::Make(T, { TEXT("Off"), TEXT("FXAA"), TEXT("TAA"), TEXT("TSR"), TEXT("SMAA") }, 0, 400.f,
+		[this](int32) { UpdateUpsamplingEnabled(); }, 54.f, 28);
+	Upsampling = FPABSelector::Make(T, { TEXT("Off"), TEXT("On") }, 1, 400.f, nullptr, 54.f, 28);
 	G->AddChildToVerticalBox(Row(TEXT("Window mode"), WindowMode->Root))->SetPadding(FMargin(0, 4));
 	G->AddChildToVerticalBox(Row(TEXT("Resolution"), Resolution->Root))->SetPadding(FMargin(0, 4));
 	G->AddChildToVerticalBox(Row(TEXT("V-Sync"), VSync->Root))->SetPadding(FMargin(0, 4));
 	G->AddChildToVerticalBox(Row(TEXT("Frame limit"), FrameLimit->Root))->SetPadding(FMargin(0, 4));
+	G->AddChildToVerticalBox(Row(TEXT("Anti-aliasing"), AntiAliasing->Root))->SetPadding(FMargin(0, 4));
+	G->AddChildToVerticalBox(Row(TEXT("TAA upsampling"), Upsampling->Root))->SetPadding(FMargin(0, 4));
 	Pages->AddChild(G);
 
 	// ---------------- Quality ----------------
@@ -98,16 +105,19 @@ void UPABOptionsWidget::Build()
 			MeshQuality->SetIndex(Index, false);
 			TextureQuality->SetIndex(Index, false);
 			ShadingQuality->SetIndex(Index, false);
+			ShadowQuality->SetIndex(Index, false);
 		}
 	}, 54.f, 28);
 	auto OnGroup = [this](int32) { SyncPresetFromGroups(); };
 	MeshQuality = FPABSelector::Make(T, Levels, 3, 400.f, OnGroup, 54.f, 28);
 	TextureQuality = FPABSelector::Make(T, Levels, 3, 400.f, OnGroup, 54.f, 28);
 	ShadingQuality = FPABSelector::Make(T, Levels, 3, 400.f, OnGroup, 54.f, 28);
+	ShadowQuality = FPABSelector::Make(T, Levels, 3, 400.f, OnGroup, 54.f, 28);
 	Q->AddChildToVerticalBox(Row(TEXT("Overall"), Quality->Root))->SetPadding(FMargin(0, 4));
 	Q->AddChildToVerticalBox(Row(TEXT("Mesh quality"), MeshQuality->Root))->SetPadding(FMargin(0, 4));
 	Q->AddChildToVerticalBox(Row(TEXT("Texture quality"), TextureQuality->Root))->SetPadding(FMargin(0, 4));
 	Q->AddChildToVerticalBox(Row(TEXT("Shading quality"), ShadingQuality->Root))->SetPadding(FMargin(0, 4));
+	Q->AddChildToVerticalBox(Row(TEXT("Shadow quality"), ShadowQuality->Root))->SetPadding(FMargin(0, 4));
 	Pages->AddChild(Q);
 
 	// ---------------- Audio ----------------
@@ -219,6 +229,7 @@ void UPABOptionsWidget::Refresh()
 	MeshQuality->SetIndex(FMath::Clamp(S->GetViewDistanceQuality(), 0, 4), false);
 	TextureQuality->SetIndex(FMath::Clamp(S->GetTextureQuality(), 0, 4), false);
 	ShadingQuality->SetIndex(FMath::Clamp(S->GetShadingQuality(), 0, 4), false);
+	ShadowQuality->SetIndex(FMath::Clamp(S->GetShadowQuality(), 0, 4), false);
 	Quality->SetIndex(Level < 0 ? 5 : FMath::Clamp(Level, 0, 4), false);
 	SyncPresetFromGroups();
 	VSync->SetIndex(S->IsVSyncEnabled() ? 1 : 0, false);
@@ -232,6 +243,18 @@ void UPABOptionsWidget::Refresh()
 		}
 	}
 	FrameLimit->SetIndex(LimitIndex, false);
+	int32 AAIndex = 0;
+	const EAntiAliasingMethod SavedAA = UPABGameUserSettings::SanitizeAntiAliasing(S->AntiAliasingMethod);
+	for (int32 i = 0; i < UE_ARRAY_COUNT(AAMethods); ++i)
+	{
+		if (AAMethods[i] == SavedAA)
+		{
+			AAIndex = i;
+		}
+	}
+	AntiAliasing->SetIndex(AAIndex, false);
+	Upsampling->SetIndex(S->bTemporalUpsampling ? 1 : 0, false);
+	UpdateUpsamplingEnabled();
 
 	MasterSlider->SetValueAndFill(S->MasterVolume);
 	MusicSlider->SetValueAndFill(S->MusicVolume);
@@ -245,13 +268,21 @@ void UPABOptionsWidget::Refresh()
 void UPABOptionsWidget::SyncPresetFromGroups()
 {
 	const int32 M = MeshQuality->Index;
-	if (Quality->Index < 5 && Quality->Index == M && TextureQuality->Index == M && ShadingQuality->Index == M)
+	const bool bSame = TextureQuality->Index == M && ShadingQuality->Index == M && ShadowQuality->Index == M;
+	if (Quality->Index < 5 && Quality->Index == M && bSame)
 	{
 		return; // preset already matches
 	}
-	// The other groups (shadows, effects, ...) still follow the last preset, so equal groups map back to it.
-	const bool bSame = TextureQuality->Index == M && ShadingQuality->Index == M;
+	// The other groups (effects, GI, ...) still follow the last preset, so equal groups map back to it.
 	Quality->SetIndex(bSame ? M : 5, false);
+}
+
+void UPABOptionsWidget::UpdateUpsamplingEnabled()
+{
+	// Only TAA has an optional upsampling pass: TSR always upsamples, FXAA/SMAA/off never do.
+	const bool bTAA = AAMethods[FMath::Clamp(AntiAliasing->Index, 0, (int32)UE_ARRAY_COUNT(AAMethods) - 1)] == AAM_TemporalAA;
+	Upsampling->SetEnabled(bTAA);
+	Upsampling->Root->SetRenderOpacity(bTAA ? 1.f : 0.4f);
 }
 
 void UPABOptionsWidget::ApplyGraphics()
@@ -273,6 +304,9 @@ void UPABOptionsWidget::ApplyGraphics()
 	S->SetViewDistanceQuality(MeshQuality->Index);
 	S->SetTextureQuality(TextureQuality->Index);
 	S->SetShadingQuality(ShadingQuality->Index);
+	S->SetShadowQuality(ShadowQuality->Index);
+	S->AntiAliasingMethod = AAMethods[FMath::Clamp(AntiAliasing->Index, 0, (int32)UE_ARRAY_COUNT(AAMethods) - 1)];
+	S->bTemporalUpsampling = Upsampling->Index == 1;
 	S->SetVSyncEnabled(VSync->Index == 1);
 	S->SetFrameRateLimit(FrameLimits[FMath::Clamp(FrameLimit->Index, 0, (int32)UE_ARRAY_COUNT(FrameLimits) - 1)]);
 	S->ApplySettings(false);

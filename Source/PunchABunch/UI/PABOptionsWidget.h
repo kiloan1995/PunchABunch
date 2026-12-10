@@ -50,6 +50,11 @@ private:
 	TSharedPtr<FPABSelector> MeshQuality;    // view distance scalability group (mesh LOD and draw distances)
 	TSharedPtr<FPABSelector> TextureQuality;
 	TSharedPtr<FPABSelector> ShadingQuality;
+	TSharedPtr<FPABSelector> ShadowQuality;
+	TSharedPtr<FPABSelector> AntiAliasing;
+	/** TAA upsampling; only enabled while TAA is the selected method. */
+	TSharedPtr<FPABSelector> Upsampling;
+	void UpdateUpsamplingEnabled();
 	/** Sets the preset selector to the common level of the groups, or Custom. */
 	void SyncPresetFromGroups();
 	TSharedPtr<FPABSelector> VSync;
