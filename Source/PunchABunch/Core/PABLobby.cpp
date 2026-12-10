@@ -2,6 +2,7 @@
 #include "Core/PABLobby.h"
 
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Core/PABGameInstance.h"
 #include "Core/PABPlayerState.h"
 #include "Core/PABTuning.h"
@@ -243,6 +244,9 @@ void APABLobbyPlayerController::BeginPlay()
 	}
 	for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
 	{
+		UCameraComponent* Cam = It->GetCameraComponent();
+		Cam->bOverrideAspectRatioAxisConstraint = true;
+		Cam->AspectRatioAxisConstraint = AspectRatio_MaintainYFOV;
 		SetViewTarget(*It);
 		break;
 	}

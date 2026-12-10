@@ -2,6 +2,7 @@
 #include "Core/PABMenuGameMode.h"
 
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Core/PABGameInstance.h"
 #include "EngineUtils.h"
 #include "FX/PABMusic.h"
@@ -29,6 +30,9 @@ void APABMenuPlayerController::BeginPlay()
 	}
 	for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
 	{
+		UCameraComponent* Cam = It->GetCameraComponent();
+		Cam->bOverrideAspectRatioAxisConstraint = true;
+		Cam->AspectRatioAxisConstraint = AspectRatio_MaintainYFOV;
 		SetViewTarget(*It);
 		break;
 	}
