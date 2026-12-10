@@ -20,7 +20,7 @@ import unreal
 LIBRARY_DIR = "/Game/PAB/Data"
 LIBRARY_NAME = "DA_PAB_Assets"
 
-MENU_MAP = "/Game/PAB/Maps/L_MainMenu"
+MENU_MAP = "/Game/PAB/Maps/L_Lobby"         # the menu shares the lobby map (UPABGameInstance::OverrideGameModeClass)
 LOBBY_MAP = "/Game/PAB/Maps/L_Lobby"
 
 # (map, name shown in the lobby, 16:9 lobby thumbnail), in lobby order

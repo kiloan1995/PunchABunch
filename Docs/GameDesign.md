@@ -103,7 +103,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - **UI:** every screen is a Widget Blueprint in `/Game/PAB/UI/Widgets` (look, layout, fonts, animations); the C++ classes in `Source/PunchABunch/UI` only bind to the named widgets and hold the logic. Reusable parts: `WBP_PAB_Button` (+ `ServerEntry`, `HoldButton`, `IconButton`, `Tab`, `ArrowLeft/Right`), `WBP_PAB_Selector(Compact)`, `WBP_PAB_Slider`, `WBP_PAB_Plaque`, the lobby rows, HUD card and score rows.
 
 ## Menus & flow
-- **Main menu:** Play / Options / Quit.
+- **Main menu:** Play / Options / Quit. It shares the lobby's map, `L_Lobby` (the game's start map): opened without `listen` it gets the menu game mode, hosted as a listen server it is the lobby (`UPABGameInstance::OverrideGameModeClass`).
   - **Play** has your wizard name, *Host a game*, a list of LAN games with a Refresh button, and *Join by IP*.
   - **Options** has two tabs. Graphics: window mode, resolution, quality preset, V-Sync, frame limit. Audio: Master, Music and Effects volume.
   - Settings are saved to `Saved/Config/<platform>/GameUserSettings.ini`.

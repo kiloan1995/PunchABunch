@@ -39,6 +39,13 @@ public:
 	virtual void Init() override;
 	virtual void Shutdown() override;
 	virtual void OnStart() override;
+	/**
+	 * The main menu and the lobby can share one map (they do: both are L_Lobby). Its World Settings pick the
+	 * lobby game mode; opened without "listen" (game start, leaving to the menu) it gets the menu game mode
+	 * instead. Hosting always opens the lobby as a listen server.
+	 */
+	virtual TSubclassOf<AGameModeBase> OverrideGameModeClass(TSubclassOf<AGameModeBase> GameModeClass, const FString& MapName,
+		const FString& Options, const FString& Portal) const override;
 
 	// Match progress (server side)
 	bool bMatchInProgress = false;

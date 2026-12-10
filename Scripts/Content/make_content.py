@@ -3,7 +3,7 @@ Punch A Bunch - content bootstrap.
 
 Creates the blockout materials and maps that the C++ gameplay expects:
   /Game/PAB/Materials/M_PABToon, M_PABGlow, M_PABOutlinePP
-  /Game/PAB/Maps/L_MainMenu, L_Clocktower (night), L_Transition
+  /Game/PAB/Maps/L_Clocktower (night), L_Lobby (also the main menu's map), L_Transition
 
 Run headless (after compiling the editor target):
   UnrealEditor-Cmd.exe PunchABunch.uproject -run=pythonscript -script="<abs path>/make_content.py"
@@ -363,20 +363,6 @@ def build_clocktower():
     level_sub.save_current_level()
 
 
-def build_menu():
-    new_map("L_MainMenu")
-    setup_lighting(night=False)
-    island = spawn_island("Menu", unreal.PABArenaTheme.GREENHOUSE)
-    spawn(pab_class("PABToadstool"), (-300, 200, HOVER_Z))
-    spawn(pab_class("PABBramble"), (500, -200, HOVER_Z))
-    cam = spawn(unreal.CameraActor, (0, 3600, 1800), label="MenuCamera")
-    cam.set_actor_rotation(rotator(-22.0, -90.0), False)
-    world = unreal.EditorLevelLibrary.get_editor_world()
-    ws = world.get_world_settings()
-    try_set(ws, "default_game_mode", pab_class("PABMenuGameMode"))
-    level_sub.save_current_level()
-
-
 def build_lobby():
     """Cozy night backdrop for the lobby screen (no pawns, just a camera)."""
     new_map("L_Lobby")
@@ -434,7 +420,6 @@ def main():
     make_outline()
     build_if_needed("L_Transition", build_transition)
     build_if_needed("L_Clocktower", build_clocktower)
-    build_if_needed("L_MainMenu", build_menu)
     build_if_needed("L_Lobby", build_lobby)
     add_barrels_if_missing("L_Clocktower")
     log("content done")

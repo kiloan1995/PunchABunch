@@ -3,6 +3,7 @@
 
 #include "Core/PABAssets.h"
 #include "Core/PABGameUserSettings.h"
+#include "Core/PABMenuGameMode.h"
 #include "Core/PABTuning.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -10,6 +11,7 @@
 #include "GeneralProjectSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/NetworkVersion.h"
+#include "Misc/PackageName.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
@@ -26,6 +28,18 @@ FString UPABGameInstance::GetLobbyMap()
 {
 	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
 	return Assets ? UPABAssetSubsystem::GetMapName(Assets->LobbyMap) : FString();
+}
+
+TSubclassOf<AGameModeBase> UPABGameInstance::OverrideGameModeClass(TSubclassOf<AGameModeBase> GameModeClass,
+	const FString& MapName, const FString& Options, const FString& Portal) const
+{
+	const FString MenuMap = FPackageName::GetShortName(GetMenuMap());
+	// MapName is the short map name; in PIE it carries a UEDPIE_<n>_ prefix.
+	if (!MenuMap.IsEmpty() && MapName.EndsWith(MenuMap) && !UGameplayStatics::HasOption(Options, TEXT("listen")))
+	{
+		return APABMenuGameMode::StaticClass();
+	}
+	return Super::OverrideGameModeClass(GameModeClass, MapName, Options, Portal);
 }
 
 static const FName HostNameKey(TEXT("PABHOST"));
