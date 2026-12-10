@@ -8,6 +8,7 @@
 #include "PABGameInstance.generated.h"
 
 class FOnlineSessionSearch;
+class SPABPerfStats;
 
 USTRUCT()
 struct FPABServerEntry
@@ -75,6 +76,11 @@ private:
 	void OnJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
+	/** Map loads clear the viewport, so the perf readout is added again after each one. */
+	void ShowPerfStats(UWorld* LoadedWorld = nullptr);
+
+	TSharedPtr<SPABPerfStats> PerfStats;
+	FDelegateHandle PostLoadMapHandle;
 
 
 	TSharedPtr<FOnlineSessionSearch> Search;

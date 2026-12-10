@@ -4,11 +4,14 @@
 #include "Core/PABGameUserSettings.h"
 #include "Core/PABTuning.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
+#include "UI/SPABPerfStats.h"
+#include "UObject/UObjectGlobals.h"
 
 const FString UPABGameInstance::MenuMap = TEXT("/Game/PAB/Maps/L_MainMenu");
 const FString UPABGameInstance::LobbyMap = TEXT("/Game/PAB/Maps/L_Lobby");
@@ -30,11 +33,29 @@ void UPABGameInstance::Init()
 		GEngine->OnNetworkFailure().AddUObject(this, &UPABGameInstance::HandleNetworkFailure);
 		GEngine->OnTravelFailure().AddUObject(this, &UPABGameInstance::HandleTravelFailure);
 	}
+	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UPABGameInstance::ShowPerfStats);
+}
+
+void UPABGameInstance::ShowPerfStats(UWorld* LoadedWorld)
+{
+	UGameViewportClient* Viewport = GetGameViewportClient();
+	if (!Viewport || (LoadedWorld && LoadedWorld->GetGameInstance() != this))
+	{
+		return;
+	}
+	if (!PerfStats.IsValid())
+	{
+		PerfStats = SNew(SPABPerfStats);
+	}
+	// Above every other HUD/menu layer.
+	Viewport->RemoveViewportWidgetContent(PerfStats.ToSharedRef());
+	Viewport->AddViewportWidgetContent(PerfStats.ToSharedRef(), 10000);
 }
 
 void UPABGameInstance::OnStart()
 {
 	Super::OnStart();
+	ShowPerfStats();
 	if (const UPABGameUserSettings* Settings = UPABGameUserSettings::Get())
 	{
 		Settings->ApplyAudio(this);
@@ -43,6 +64,15 @@ void UPABGameInstance::OnStart()
 
 void UPABGameInstance::Shutdown()
 {
+	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+	if (PerfStats.IsValid())
+	{
+		if (UGameViewportClient* Viewport = GetGameViewportClient())
+		{
+			Viewport->RemoveViewportWidgetContent(PerfStats.ToSharedRef());
+		}
+		PerfStats.Reset();
+	}
 	if (GEngine)
 	{
 		GEngine->OnNetworkFailure().RemoveAll(this);
