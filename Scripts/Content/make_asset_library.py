@@ -50,8 +50,6 @@ OBJECTS = {
     "cylinder_mesh": "/Engine/BasicShapes/Cylinder",
     "cone_mesh": "/Engine/BasicShapes/Cone",
     "cube_mesh": "/Engine/BasicShapes/Cube",
-    "loading_screen_image": "/Game/PAB/UI/Textures/T_UI_LoadingScreen",
-    "loading_spinner": "/Game/PAB/UI/Textures/T_UI_LoadingSpinner",
 }
 
 # Screens the code creates (property -> Widget Blueprint). Their look, and every UI texture and font they use,
@@ -60,6 +58,7 @@ WIDGETS = {
     "main_menu_widget": "/Game/PAB/UI/Widgets/WBP_PAB_MainMenu",
     "lobby_widget": "/Game/PAB/UI/Widgets/WBP_PAB_Lobby",
     "hud_widget": "/Game/PAB/UI/Widgets/WBP_PAB_HUD",
+    "loading_screen_widget": "/Game/PAB/UI/Widgets/WBP_PAB_LoadingScreen",
 }
 
 missing = []

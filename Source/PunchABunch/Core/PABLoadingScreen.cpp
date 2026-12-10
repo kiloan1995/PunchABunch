@@ -6,7 +6,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
-#include "UI/SPABLoadingScreen.h"
+#include "Core/PABAssets.h"
+#include "UI/PABLoadingScreenWidget.h"
 #include "UObject/UObjectGlobals.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPABLoading, Log, All);
@@ -45,7 +46,8 @@ void UPABLoadingScreenSubsystem::Deinitialize()
 		TickHandle.Reset();
 	}
 	RemoveFromViewport();
-	Widget.Reset();
+	Widget = nullptr;
+	SlateWidget.Reset();
 	Stage = EStage::Hidden;
 	Super::Deinitialize();
 }
@@ -78,11 +80,10 @@ void UPABLoadingScreenSubsystem::Begin(UWorld* InLeavingWorld)
 	}
 	// Already shown (e.g. a travel right after the last one): fade the image back in from where it is.
 	Stage = Opacity >= 1.f ? EStage::Holding : EStage::FadingIn;
-	if (!Widget.IsValid())
+	if (UPABLoadingScreenWidget* W = GetOrCreateWidget())
 	{
-		Widget = SNew(SPABLoadingScreen);
+		W->UpdateLoading(Opacity, 0.f);
 	}
-	Widget->SetImageOpacity(Opacity);
 	AddToViewport();
 	if (!TickHandle.IsValid())
 	{
@@ -135,9 +136,9 @@ bool UPABLoadingScreenSubsystem::Tick(float DeltaTime)
 	default:
 		break;
 	}
-	if (Widget.IsValid())
+	if (Widget)
 	{
-		Widget->SetImageOpacity(Opacity);
+		Widget->UpdateLoading(Opacity, Step);
 	}
 	return true;
 }
@@ -151,21 +152,40 @@ void UPABLoadingScreenSubsystem::Finish()
 	UE_LOG(LogPABLoading, Log, TEXT("Loading screen: removed"));
 }
 
+UPABLoadingScreenWidget* UPABLoadingScreenSubsystem::GetOrCreateWidget()
+{
+	if (!Widget)
+	{
+		const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
+		if (TSubclassOf<UPABLoadingScreenWidget> Class = Assets ? Assets->LoadingScreenWidget : nullptr)
+		{
+			// Owned by the game instance, not a world, so travel doesn't tear it down.
+			Widget = CreateWidget<UPABLoadingScreenWidget>(GetGameInstance(), Class);
+		}
+		UE_CLOG(!Widget, LogPABLoading, Warning, TEXT("Loading screen: no LoadingScreenWidget in the asset library, nothing is shown"));
+	}
+	if (Widget && !SlateWidget.IsValid())
+	{
+		SlateWidget = Widget->TakeWidget();
+	}
+	return Widget;
+}
+
 void UPABLoadingScreenSubsystem::AddToViewport()
 {
 	UGameViewportClient* Viewport = GetGameInstance() ? GetGameInstance()->GetGameViewportClient() : nullptr;
-	if (Viewport && Widget.IsValid())
+	if (Viewport && SlateWidget.IsValid())
 	{
-		Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
-		Viewport->AddViewportWidgetContent(Widget.ToSharedRef(), LoadingScreenZOrder);
+		Viewport->RemoveViewportWidgetContent(SlateWidget.ToSharedRef());
+		Viewport->AddViewportWidgetContent(SlateWidget.ToSharedRef(), LoadingScreenZOrder);
 	}
 }
 
 void UPABLoadingScreenSubsystem::RemoveFromViewport()
 {
 	UGameViewportClient* Viewport = GetGameInstance() ? GetGameInstance()->GetGameViewportClient() : nullptr;
-	if (Viewport && Widget.IsValid())
+	if (Viewport && SlateWidget.IsValid())
 	{
-		Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
+		Viewport->RemoveViewportWidgetContent(SlateWidget.ToSharedRef());
 	}
 }

@@ -6,7 +6,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "PABLoadingScreen.generated.h"
 
-class SPABLoadingScreen;
+class UPABLoadingScreenWidget;
 
 /**
  * Loading screen for every seamless travel (lobby -> arena, arena -> arena, arena -> lobby), on the host and on
@@ -17,7 +17,9 @@ class SPABLoadingScreen;
  * state exist. In the arena the controller then tells the server (APABPlayerController::ServerLoadingScreenDone),
  * which holds the countdown until every player is through (APABGameMode).
  *
- * Lives in the game instance, and the Slate widget sits directly in the game viewport, so it survives the travel.
+ * Lives in the game instance. The look is the Widget Blueprint UPABAssetLibrary::LoadingScreenWidget
+ * (WBP_PAB_LoadingScreen); it is owned by the game instance and sits directly in the game viewport, so it
+ * survives the travel.
  */
 UCLASS()
 class PUNCHABUNCH_API UPABLoadingScreenSubsystem : public UGameInstanceSubsystem
@@ -47,7 +49,13 @@ private:
 	void HandleSeamlessTravelStart(UWorld* World, const FString& MapName);
 	void HandlePostLoadMap(UWorld* World);
 
-	TSharedPtr<SPABLoadingScreen> Widget;
+	/** Creates the widget from the asset library on first use. Null when the library names none. */
+	UPABLoadingScreenWidget* GetOrCreateWidget();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPABLoadingScreenWidget> Widget;
+	/** The widget's Slate side, as it was added to the viewport. */
+	TSharedPtr<SWidget> SlateWidget;
 	EStage Stage = EStage::Hidden;
 	/** 0 = black, 1 = image fully shown. */
 	float Opacity = 0.f;

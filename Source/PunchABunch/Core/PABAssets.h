@@ -10,6 +10,7 @@
 #include "PABAssets.generated.h"
 
 class UPABHUDWidget;
+class UPABLoadingScreenWidget;
 class UPABLobbyWidget;
 class UPABMainMenuWidget;
 class UMaterialInterface;
@@ -113,12 +114,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UPABHUDWidget> HUDWidget;
 
-	/** Loading screen (Slate, UI/SPABLoadingScreen): full-screen picture and the spinner over it. */
+	/** Loading screen shown during every map travel (UPABLoadingScreenSubsystem). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TObjectPtr<UTexture2D> LoadingScreenImage;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TObjectPtr<UTexture2D> LoadingSpinner;
+	TSubclassOf<UPABLoadingScreenWidget> LoadingScreenWidget;
 
 	const FPABMusicLoop& GetMusicLoop(EPABMusicMood Mood) const;
 };
