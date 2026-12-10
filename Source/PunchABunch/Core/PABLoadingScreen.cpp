@@ -16,7 +16,7 @@ namespace
 	/** Above every menu and HUD layer, below the perf readout (10000). */
 	constexpr int32 LoadingScreenZOrder = 9000;
 	/** Longest frame the fades advance by, so a load hitch can't skip a fade (real time down to 10 fps). */
-	constexpr float MaxStep = 0.1f;
+	constexpr float MaxLoadingStep = 0.1f;
 	/** If no new map reports in by then (failed travel), the loading screen ends anyway. */
 	constexpr float GiveUpTime = 60.f;
 }
@@ -104,7 +104,7 @@ void UPABLoadingScreenSubsystem::NotifyWorldReady(UWorld* World)
 bool UPABLoadingScreenSubsystem::Tick(float DeltaTime)
 {
 	const UPABTuning* T = UPABTuning::Get();
-	const float Step = FMath::Min(DeltaTime, MaxStep);
+	const float Step = FMath::Min(DeltaTime, MaxLoadingStep);
 	const float FadeRate = T->LoadingFadeTime > 0.f ? Step / T->LoadingFadeTime : 1.f;
 	switch (Stage)
 	{

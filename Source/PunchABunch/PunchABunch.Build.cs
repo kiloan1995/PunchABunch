@@ -14,7 +14,7 @@ public class PunchABunch : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput",
 			"DeveloperSettings", "NetCore",
-			"UMG", "Slate", "SlateCore", "RenderCore", "RHI",
+			"UMG", "Slate", "SlateCore", "RenderCore", "RHI", "MovieScene", "MovieSceneTracks",
 			"OnlineSubsystem", "OnlineSubsystemUtils", "Sockets", "EngineSettings"
 		});
 	}

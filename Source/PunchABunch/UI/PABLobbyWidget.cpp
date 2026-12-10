@@ -93,16 +93,6 @@ APABLobbyPlayerController* UPABLobbyWidget::GetPC() const
 	return GetOwningPlayer<APABLobbyPlayerController>();
 }
 
-bool UPABLobbyWidget::Initialize()
-{
-	const bool bResult = Super::Initialize();
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		Build();
-	}
-	return bResult;
-}
-
 // ============================================================================ shared parts
 
 UWidget* UPABLobbyWidget::MakePortrait(FPlayerRow& Row, float Size)
@@ -198,7 +188,7 @@ void UPABLobbyWidget::SetThumbnail(UImage* Image, UTexture2D* Texture, const FVe
 
 // ============================================================================ build
 
-void UPABLobbyWidget::Build()
+void UPABLobbyWidget::BuildMenu()
 {
 	UWidgetTree* T = WidgetTree;
 	UCanvasPanel* Root = T->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
@@ -588,6 +578,11 @@ UWidget* UPABLobbyWidget::BuildClient()
 // ============================================================================ update
 
 void UPABLobbyWidget::ShowOptions(bool bShow)
+{
+	SwitchMenu([this, bShow]() { ApplyOptions(bShow); });
+}
+
+void UPABLobbyWidget::ApplyOptions(bool bShow)
 {
 	MainLayer->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
 	Options->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);

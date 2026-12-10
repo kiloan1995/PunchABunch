@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/PABMenuWidget.h"
 #include "PABMainMenuWidget.generated.h"
 
 class UEditableTextBox;
@@ -14,21 +14,24 @@ class UPABButton;
 
 /** Main menu with pages: Main (Play / Options / Quit), Play (host, LAN browser, join by IP) and Options. */
 UCLASS()
-class PUNCHABUNCH_API UPABMainMenuWidget : public UUserWidget
+class PUNCHABUNCH_API UPABMainMenuWidget : public UPABMenuWidget
 {
 	GENERATED_BODY()
 
 public:
-	virtual bool Initialize() override;
 	virtual void NativeDestruct() override;
+
+protected:
+	virtual void BuildMenu() override;
 
 private:
 	enum EPage { PageMain = 0, PagePlay = 1, PageOptions = 2 };
 
-	void Build();
 	UWidget* BuildMainPage();
 	UWidget* BuildPlayPage();
+	/** Fades over to a page. */
 	void ShowPage(int32 Page);
+	void ApplyPage(int32 Page);
 	void RebuildServerList();
 	/** Info dialog (UPABGameInstance::DialogTitle / DialogMessage) over the whole menu, with an OK button. */
 	UWidget* BuildDialog();

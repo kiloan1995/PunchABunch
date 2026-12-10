@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/PABMenuWidget.h"
 #include "UI/PABUIStyle.h"
 #include "PABLobbyWidget.generated.h"
 
@@ -21,13 +21,15 @@ class UTexture2D;
  * buttons on the left, arena card and wizards on the right). The one for the local player's role is shown.
  */
 UCLASS()
-class PUNCHABUNCH_API UPABLobbyWidget : public UUserWidget
+class PUNCHABUNCH_API UPABLobbyWidget : public UPABMenuWidget
 {
 	GENERATED_BODY()
 
 public:
-	virtual bool Initialize() override;
 	void UpdateLobby();
+
+protected:
+	virtual void BuildMenu() override;
 
 private:
 	static constexpr int32 MaxRows = 8;
@@ -63,7 +65,6 @@ private:
 		FPlayerRow Rows[MaxRows];
 	};
 
-	void Build();
 	UWidget* BuildHost();
 	UWidget* BuildClient();
 	/** Gold ring portrait for a player row. */
@@ -74,7 +75,9 @@ private:
 	UWidget* MakeCompactRow(const TCHAR* IconTex, const FString& Label, UWidget* Control, float Height);
 	void UpdateView(FView& View, const TArray<const APABPlayerState*>& Players, const APABPlayerState* Me, bool bHostLayout);
 	void SetThumbnail(UImage* Image, UTexture2D* Texture, const FVector2D& Size, bool bPortraitCrop);
+	/** Fades between the lobby and the settings screen. */
 	void ShowOptions(bool bShow);
+	void ApplyOptions(bool bShow);
 	APABLobbyPlayerController* GetPC() const;
 
 	UPROPERTY(Transient) TObjectPtr<UWidget> MainLayer;

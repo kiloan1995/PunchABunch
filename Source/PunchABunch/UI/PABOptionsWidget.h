@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/PABMenuWidget.h"
 #include "UI/PABUIStyle.h"
 #include "PABOptionsWidget.generated.h"
 
@@ -11,12 +11,11 @@ class UWidgetSwitcher;
 
 /** Graphics & audio options. Used by the main menu and the in-game pause menu. */
 UCLASS()
-class PUNCHABUNCH_API UPABOptionsWidget : public UUserWidget
+class PUNCHABUNCH_API UPABOptionsWidget : public UPABMenuWidget
 {
 	GENERATED_BODY()
 
 public:
-	virtual bool Initialize() override;
 
 	/** Called when the player presses Back (settings are already saved). */
 	TFunction<void()> OnBack;
@@ -24,8 +23,10 @@ public:
 	/** Re-read the current settings into the controls (call when showing the screen). */
 	void Refresh();
 
+protected:
+	virtual void BuildMenu() override;
+
 private:
-	void Build();
 	void ShowTab(int32 Tab);
 	void ApplyGraphics();
 	void ResetDefaults();

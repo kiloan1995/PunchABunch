@@ -26,16 +26,6 @@ UPABGameInstance* UPABMainMenuWidget::GetGI() const
 	return GetGameInstance<UPABGameInstance>();
 }
 
-bool UPABMainMenuWidget::Initialize()
-{
-	const bool bResult = Super::Initialize();
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		Build();
-	}
-	return bResult;
-}
-
 void UPABMainMenuWidget::NativeDestruct()
 {
 	if (UPABGameInstance* GI = GetGI())
@@ -57,7 +47,7 @@ void UPABMainMenuWidget::CommitName()
 	}
 }
 
-void UPABMainMenuWidget::Build()
+void UPABMainMenuWidget::BuildMenu()
 {
 	UWidgetTree* T = WidgetTree;
 	UCanvasPanel* Root = T->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
@@ -289,6 +279,11 @@ UWidget* UPABMainMenuWidget::BuildPlayPage()
 }
 
 void UPABMainMenuWidget::ShowPage(int32 Page)
+{
+	SwitchMenu([this, Page]() { ApplyPage(Page); });
+}
+
+void UPABMainMenuWidget::ApplyPage(int32 Page)
 {
 	Pages->SetActiveWidgetIndex(Page);
 	MainColumn->SetVisibility(Page == PageMain ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);

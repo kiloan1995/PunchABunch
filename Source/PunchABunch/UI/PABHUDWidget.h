@@ -11,7 +11,7 @@ class UHorizontalBox;
 class UTextBlock;
 class UVerticalBox;
 class APABPlayerState;
-class UPABOptionsWidget;
+class UPABPauseMenuWidget;
 class UPABButton;
 class UProgressBar;
 
@@ -69,9 +69,7 @@ private:
 	float LeaveHeld = 0.f;
 	bool bLobbyRequested = false;
 	bool bLeaving = false;
-	UPROPERTY(Transient) TObjectPtr<UBorder> PausePanel;
-	UPROPERTY(Transient) TObjectPtr<UPABOptionsWidget> OptionsWidget;
-	bool bOptionsOpen = false;
+	UPROPERTY(Transient) TObjectPtr<UPABPauseMenuWidget> PauseMenu;
 	int32 LastCountdownBeat = -1;
 
 	FCard Cards[MaxCards];

@@ -26,16 +26,6 @@ namespace
 	}
 }
 
-bool UPABOptionsWidget::Initialize()
-{
-	const bool bResult = Super::Initialize();
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		Build();
-	}
-	return bResult;
-}
-
 UWidget* UPABOptionsWidget::Row(const FString& Label, UWidget* Control)
 {
 	UHorizontalBox* H = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -46,7 +36,7 @@ UWidget* UPABOptionsWidget::Row(const FString& Label, UWidget* Control)
 	return H;
 }
 
-void UPABOptionsWidget::Build()
+void UPABOptionsWidget::BuildMenu()
 {
 	// Layout from Artboard/styles_menu_03 (Settings): plaque, panel with pill tabs over an inset list,
 	// and the Back / Reset / Apply buttons below the panel.

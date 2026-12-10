@@ -23,7 +23,7 @@
 #include "Player/PABBroomMovementComponent.h"
 #include "Player/PABPlayerController.h"
 #include "Player/PABRider.h"
-#include "UI/PABOptionsWidget.h"
+#include "UI/PABPauseMenuWidget.h"
 #include "UI/PABUIStyle.h"
 #include "FX/PABAudio.h"
 
@@ -232,42 +232,14 @@ void UPABHUDWidget::Build()
 	ScorePanel->SetVisibility(ESlateVisibility::Collapsed);
 	Place(Root, ScorePanel, FAnchors(0.5f, 0.6f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 
-	// Pause menu
-	PausePanel = PABUI::Panel(T, 34.f);
-	UVerticalBox* PV = T->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	PV->AddChildToVerticalBox(PABUI::Title(T, TEXT("Take a breather"), 40))->SetHorizontalAlignment(HAlign_Center);
-	UPABButton* Resume = UPABButton::Make(T, TEXT("Back to the brawl"), 26, EPABButton::Primary, [this]()
+	// Pause menu (with its settings screen), full screen so it can center its pages.
+	PauseMenu = CreateWidget<UPABPauseMenuWidget>(this, UPABPauseMenuWidget::StaticClass());
+	PauseMenu->SetVisibility(ESlateVisibility::Collapsed);
 	{
-		if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>()) { PC->SetMenuOpen(false); }
-	}, TEXT("T_UI_IconPlay"));
-	UPABButton* Leave = UPABButton::Make(T, TEXT("Leave to main menu"), 24, EPABButton::Secondary, [this]()
-	{
-		if (APABPlayerController* PC = GetOwningPlayer<APABPlayerController>()) { PC->LeaveGame(); }
-	}, TEXT("T_UI_IconDoor"));
-	UPABButton* OptionsButton = UPABButton::Make(T, TEXT("Settings"), 24, EPABButton::Secondary, [this]()
-	{
-		bOptionsOpen = true;
-		if (OptionsWidget) { OptionsWidget->Refresh(); }
-	}, TEXT("T_UI_IconGear"));
-	PV->AddChildToVerticalBox(PABUI::Sized(T, PABUI::Sparkled(T, Resume, 42.f), 460.f, 112.f))->SetPadding(FMargin(0, 14, 0, 4));
-	{
-		UVerticalBoxSlot* S = PV->AddChildToVerticalBox(Sized(T, OptionsButton, 400.f, 94.f));
-		S->SetPadding(FMargin(0, 4));
-		S->SetHorizontalAlignment(HAlign_Center);
+		UCanvasPanelSlot* S = Root->AddChildToCanvas(PauseMenu);
+		S->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		S->SetOffsets(FMargin(0.f));
 	}
-	{
-		UVerticalBoxSlot* S = PV->AddChildToVerticalBox(Sized(T, Leave, 400.f, 94.f));
-		S->SetPadding(FMargin(0, 4));
-		S->SetHorizontalAlignment(HAlign_Center);
-	}
-	PausePanel->SetContent(PV);
-	PausePanel->SetVisibility(ESlateVisibility::Collapsed);
-	Place(Root, PausePanel, FAnchors(0.5f, 0.5f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
-
-	OptionsWidget = CreateWidget<UPABOptionsWidget>(this, UPABOptionsWidget::StaticClass());
-	OptionsWidget->OnBack = [this]() { bOptionsOpen = false; };
-	OptionsWidget->SetVisibility(ESlateVisibility::Collapsed);
-	Place(Root, OptionsWidget, FAnchors(0.5f, 0.5f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 }
 
 void UPABHUDWidget::SetBanner(const FString& Big, const FString& Small, const FLinearColor& Color)
@@ -574,10 +546,15 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	const bool bShowScores = PC->IsScoreboardHeld() || GS->Phase == EPABPhase::RoundEnd || GS->Phase == EPABPhase::MatchEnd;
 	UpdateScoreboard(bShowScores);
 	UpdateLeaveHold(DeltaTime);
-	if (!PC->IsMenuOpen())
+	if (PC->IsMenuOpen() != PauseMenu->IsMenuShown())
 	{
-		bOptionsOpen = false;
+		if (PC->IsMenuOpen())
+		{
+			PauseMenu->Open();
+		}
+		else
+		{
+			PauseMenu->HideMenu();
+		}
 	}
-	PausePanel->SetVisibility(PC->IsMenuOpen() && !bOptionsOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	OptionsWidget->SetVisibility(PC->IsMenuOpen() && bOptionsOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 }
