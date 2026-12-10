@@ -72,6 +72,8 @@ UI_TEXTURES = [
     # lobby (UI/PABLobbyWidget.cpp)
     "T_UI_IconCrown", "T_UI_IconHourglass", "T_UI_IconHeart", "T_UI_IconBolt", "T_UI_IconHat", "T_UI_IconRefresh",
     "T_UI_AvatarFrame", "T_UI_AvatarHat", "T_UI_EmptySlot", "T_UI_ReadyBadge", "T_UI_ArenaRandom",
+    # loading screen (UI/SPABLoadingScreen.cpp)
+    "T_UI_LoadingScreen", "T_UI_LoadingSpinner",
 ]
 
 missing = []

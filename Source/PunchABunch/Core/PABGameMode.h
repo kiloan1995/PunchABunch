@@ -43,6 +43,14 @@ public:
 	void RequestLobbyGadget(APlayerController* Requestor, EPABGadget Gadget);
 	/** Host only, on the final scoreboard: takes everybody back to the lobby. */
 	void RequestReturnToLobby(APlayerController* Requestor);
+	/**
+	 * Server: Player's loading screen for this map is gone (or it never had one). After an arena travel the
+	 * countdown waits until every player got here, or UPABTuning::LoadingWaitTimeout.
+	 */
+	void NotifyPlayerLoaded(APlayerController* Player);
+	/** Arena travel: still holding the countdown for players who are loading. */
+	bool IsWaitingForPlayers() const { return bWaitingForPlayers; }
+
 	/** Test helper: ends the running round now. The wizard with the most lives left wins, the others share 2nd. */
 	void DebugEndRound();
 
@@ -50,6 +58,10 @@ public:
 
 protected:
 	void SetPhase(EPABPhase NewPhase, float Duration);
+	/** True once every player controller in this map has reported NotifyPlayerLoaded. */
+	bool AreAllPlayersLoaded() const;
+	/** Ends the wait for loading players and starts the countdown. */
+	void StartCountdownAfterLoading();
 	void StartRoundHere();
 	void BeginPlaying();
 	void CheckRoundEnd();
@@ -80,4 +92,8 @@ protected:
 	TArray<TWeakObjectPtr<APABPlayerState>> PendingEliminated;
 	bool bResolveQueued = false;
 	bool bFinishingMatch = false;
+	/** After arena travel: Countdown phase without an end time until everyone has loaded. */
+	bool bWaitingForPlayers = false;
+	float WaitForPlayersStart = 0.f;
+	TSet<TWeakObjectPtr<APlayerController>> LoadedPlayers;
 };

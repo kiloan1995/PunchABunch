@@ -4,6 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Core/PABGameInstance.h"
+#include "Core/PABLoadingScreen.h"
 #include "Core/PABPlayerState.h"
 #include "Core/PABTuning.h"
 #include "EngineUtils.h"
@@ -309,6 +310,15 @@ void APABLobbyPlayerController::PlayerTick(float DeltaTime)
 	if (Widget)
 	{
 		Widget->UpdateLobby();
+	}
+	// Back from the arena: the loading screen ends once the lobby screen is up (not while the arena's
+	// controller is still here waiting to be swapped for this one).
+	if (Widget && PlayerState && GetWorld()->GetGameState<APABLobbyGameState>())
+	{
+		if (UPABLoadingScreenSubsystem* Loading = UPABLoadingScreenSubsystem::Get(this))
+		{
+			Loading->NotifyWorldReady(GetWorld());
+		}
 	}
 }
 

@@ -54,6 +54,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float MatchEndTime = 0.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Rules") float KillCreditTime = 4.f;
 
+	// ---------- Loading screen ----------
+	/** Seconds for the loading image to fade in from black, and back out to black. */
+	UPROPERTY(Config, EditAnywhere, Category = "Loading Screen") float LoadingFadeTime = 0.5f;
+	/** The loading image stays fully shown at least this long, even if the map is ready sooner. */
+	UPROPERTY(Config, EditAnywhere, Category = "Loading Screen") float LoadingMinImageTime = 0.5f;
+	/** Arena: the countdown waits for every player's loading screen to close, but at most this many seconds. */
+	UPROPERTY(Config, EditAnywhere, Category = "Loading Screen") float LoadingWaitTimeout = 20.f;
+
 	int32 GetPlacementPoints(int32 Place) const
 	{
 		return Place >= 1 && PlacementPoints.IsValidIndex(Place - 1) ? PlacementPoints[Place - 1] : 0;

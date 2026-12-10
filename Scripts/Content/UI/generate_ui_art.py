@@ -932,8 +932,58 @@ def lobby_parts():
     random_arena()
 
 
+# ------------------------------------------------------------------------------------ loading screen
+
+ARTBOARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "Artboard")
+
+
+def loading_image():
+    """Artboard/style_loadingscreen_01 without its painted loading bar: the 16:9 frame above the bar."""
+    src = Image.open(os.path.join(ARTBOARD, "style_loadingscreen_01.png")).convert("RGB")
+    h = 760  # the bar's stars start at y ~775 of 941
+    w = round(h * 16 / 9)
+    x0 = 110  # keeps the lantern, the wizard with the cat and the castle gate
+    img = src.crop((x0, 0, x0 + w, h))
+    os.makedirs(OUT, exist_ok=True)
+    img.save(os.path.join(OUT, "T_UI_LoadingScreen.png"))
+    print("wrote T_UI_LoadingScreen", img.size)
+
+
+def loading_spinner():
+    """Ring of gold beads fading into a comet tail; the code spins it clockwise (head first, at 12 o'clock)."""
+    S = 128
+    cv = Canvas(S, S)
+    cx = cy = S / 2
+    ring_r = 44.0
+    count = 12
+    # soft dark halo so the beads read on any part of the painting
+    cv.paint(blur(cv.mask_ellipse(cx - 58, cy - 58, cx + 58, cy + 58), 9), hexc("#140820"), 0.55)
+    for i in reversed(range(count)):  # tail first, so the head paints on top
+        t = i / (count - 1)
+        a = math.radians(-i * 360.0 / count)
+        x, y = cx + ring_r * math.sin(a), cy - ring_r * math.cos(a)
+        r = 8.5 - 4.5 * t
+        alpha = 1.0 - 0.85 * t
+        if i == 0:
+            cv.paint_under(blur(cv.mask_ellipse(x - r * 1.6, y - r * 1.6, x + r * 1.6, y + r * 1.6), r * 0.8), GOLD_GLOW, 0.75)
+        dot = cv.mask_ellipse(x - r, y - r, x + r, y + r)
+        cv.paint(dilate(dot, 1.6), OUTLINE, 0.7 * alpha)
+        cv.paint(dot, cv.vgrad([(0, GOLD_HI), (0.5, GOLD_LT), (1, GOLD)], y - r, y + r), alpha)
+        cv.paint(blur(cv.mask_ellipse(x - r * 0.45, y - r * 0.6, x + r * 0.15, y), r * 0.15), GOLD_HI, 0.8 * alpha)
+    sparkle(cv, cx, cy - ring_r, 22, glow=False)
+    cv.save("T_UI_LoadingSpinner")
+
+
+def loading_parts():
+    loading_image()
+    loading_spinner()
+
+
 if __name__ == "__main__":
     import sys
+    loading_parts()
+    if "loading" in sys.argv[1:]:
+        sys.exit(0)
     lobby_parts()
     if "lobby" in sys.argv[1:]:
         sys.exit(0)

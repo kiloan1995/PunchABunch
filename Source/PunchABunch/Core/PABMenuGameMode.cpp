@@ -4,6 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Core/PABGameInstance.h"
+#include "Core/PABLoadingScreen.h"
 #include "EngineUtils.h"
 #include "FX/PABMusic.h"
 #include "UI/PABMainMenuWidget.h"
@@ -35,6 +36,11 @@ void APABMenuPlayerController::BeginPlay()
 		Cam->AspectRatioAxisConstraint = AspectRatio_MaintainYFOV;
 		SetViewTarget(*It);
 		break;
+	}
+	// A travel that failed lands here: don't leave its loading screen up.
+	if (UPABLoadingScreenSubsystem* Loading = UPABLoadingScreenSubsystem::Get(this))
+	{
+		Loading->NotifyWorldReady(GetWorld());
 	}
 	if (UPABMusicSubsystem* Music = UPABMusicSubsystem::Get(this))
 	{

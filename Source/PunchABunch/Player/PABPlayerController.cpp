@@ -5,6 +5,7 @@
 #include "Core/PABGameInstance.h"
 #include "Core/PABGameMode.h"
 #include "Core/PABGameState.h"
+#include "Core/PABLoadingScreen.h"
 #include "Core/PABPlayerState.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -157,6 +158,41 @@ void APABPlayerController::ServerReturnToLobby_Implementation()
 	}
 }
 
+void APABPlayerController::ServerLoadingScreenDone_Implementation()
+{
+	if (APABGameMode* GM = GetWorld()->GetAuthGameMode<APABGameMode>())
+	{
+		GM->NotifyPlayerLoaded(this);
+	}
+}
+
+void APABPlayerController::UpdateLoadingScreen()
+{
+	UWorld* World = GetWorld();
+	if (!World || LoadedReportedWorld.Get() == World || World->IsInSeamlessTravel())
+	{
+		return;
+	}
+	// Set up for this map: the arena's game state (not the lobby's, while a swap is pending), our player
+	// state, the HUD, and the rider (or a few seconds for one to arrive).
+	const bool bReady = World->GetGameState<APABGameState>() && PlayerState && HUDWidget
+		&& (GetPawn() || World->GetTimeSeconds() > 3.f);
+	if (!bReady)
+	{
+		return;
+	}
+	UPABLoadingScreenSubsystem* Loading = UPABLoadingScreenSubsystem::Get(this);
+	if (Loading)
+	{
+		Loading->NotifyWorldReady(World);
+	}
+	if (!Loading || !Loading->IsActive())
+	{
+		LoadedReportedWorld = World;
+		ServerLoadingScreenDone();
+	}
+}
+
 void APABPlayerController::OnPrimaryStarted()
 {
 	if (bMenuOpen) { return; }
@@ -294,6 +330,7 @@ void APABPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 	EnsureHUD();
+	UpdateLoadingScreen();
 	UpdateSteering();
 	PushRiderInputs();
 	UpdateSpectating();

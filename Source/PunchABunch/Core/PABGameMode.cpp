@@ -86,8 +86,10 @@ void APABGameMode::BeginPlay()
 				P->Lives = GetLivesPerRound();
 			}
 		}
-		// Extra time so every client finishes loading the arena.
-		SetPhase(EPABPhase::Countdown, T->CountdownTime + 2.f);
+		// Countdown without an end time: it starts once every player's loading screen is gone (Tick).
+		bWaitingForPlayers = true;
+		WaitForPlayersStart = Now();
+		SetPhase(EPABPhase::Countdown, 0.f);
 	}
 	else
 	{
@@ -107,6 +109,50 @@ void APABGameMode::BeginPlay()
 			}
 		}), 4.f, false);
 	}
+}
+
+void APABGameMode::NotifyPlayerLoaded(APlayerController* Player)
+{
+	if (Player)
+	{
+		LoadedPlayers.Add(Player);
+	}
+}
+
+bool APABGameMode::AreAllPlayersLoaded() const
+{
+	int32 Players = 0;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC)
+		{
+			continue;
+		}
+		// A lobby controller here belongs to a client still on its way (swapped for ours when it arrives).
+		if (!Cast<APABPlayerController>(PC) || !LoadedPlayers.Contains(PC))
+		{
+			return false;
+		}
+		Players++;
+	}
+	return Players > 0;
+}
+
+void APABGameMode::StartCountdownAfterLoading()
+{
+	bWaitingForPlayers = false;
+	const float Waited = Now() - WaitForPlayersStart;
+	if (AreAllPlayersLoaded())
+	{
+		UE_LOG(LogTemp, Log, TEXT("PAB: every player loaded after %.1f s, starting the countdown"), Waited);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("PAB: starting the countdown after %.1f s without every player loaded"), Waited);
+	}
+	// The round title shows for 2 s before the numbers (UPABHUDWidget).
+	SetPhase(EPABPhase::Countdown, UPABTuning::Get()->CountdownTime + 2.f);
 }
 
 void APABGameMode::SetPhase(EPABPhase NewPhase, float Duration)
@@ -132,7 +178,14 @@ void APABGameMode::Tick(float DeltaSeconds)
 	switch (GS->Phase)
 	{
 	case EPABPhase::Countdown:
-		if (bTimeUp)
+		if (bWaitingForPlayers)
+		{
+			if (AreAllPlayersLoaded() || Now() - WaitForPlayersStart >= T->LoadingWaitTimeout)
+			{
+				StartCountdownAfterLoading();
+			}
+		}
+		else if (bTimeUp)
 		{
 			BeginPlaying();
 		}

@@ -28,6 +28,8 @@ public:
 	UFUNCTION(Server, Reliable) void ServerRequestStart();
 	UFUNCTION(Server, Reliable) void ServerSetLobbyGadget(EPABGadget Gadget);
 	UFUNCTION(Server, Reliable) void ServerReturnToLobby();
+	/** This player's loading screen for the current map is gone; the countdown waits for it (APABGameMode). */
+	UFUNCTION(Server, Reliable) void ServerLoadingScreenDone();
 
 	void SetMenuOpen(bool bOpen);
 	bool IsMenuOpen() const { return bMenuOpen; }
@@ -40,6 +42,8 @@ private:
 	void UpdateSpectating();
 	void EnsureHUD();
 	void PushRiderInputs();
+	/** Ends the loading screen once this map is set up here, then reports to the server (once per map). */
+	void UpdateLoadingScreen();
 
 	void OnAccelStarted() { bAccelHeld = true; }
 	void OnAccelCompleted() { bAccelHeld = false; }
@@ -71,4 +75,6 @@ private:
 	bool bScoreboardHeld = false;
 	bool bNameSent = false;
 	TWeakObjectPtr<AActor> SpectateTarget;
+	/** Map whose loading screen end was reported to the server (the controller is kept across arena travel). */
+	TWeakObjectPtr<UWorld> LoadedReportedWorld;
 };

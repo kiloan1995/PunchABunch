@@ -492,6 +492,13 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	{
 		const float Left = GS->GetPhaseTimeLeft();
 		const FString RoundTitle = GS->IsLastRound() && GS->TotalRounds > 1 ? FString(TEXT("Final Round!")) : FString::Printf(TEXT("Round %d"), GS->RoundNumber);
+		if (GS->PhaseEndTime <= 0.f)
+		{
+			// No end time yet: the server waits for wizards who are still loading the arena.
+			LastCountdownBeat = 0;
+			SetBanner(RoundTitle, TEXT("Waiting for all wizards to arrive..."), PABUI::Gold);
+			break;
+		}
 		const FString Big = Left > UPABTuning::Get()->CountdownTime ? RoundTitle
 			: FString::Printf(TEXT("%d"), FMath::Max(1, FMath::CeilToInt(Left)));
 		const int32 Beat = Left > UPABTuning::Get()->CountdownTime ? 0 : FMath::Max(1, FMath::CeilToInt(Left));
