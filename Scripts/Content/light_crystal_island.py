@@ -2,7 +2,9 @@
 World lighting for the crystal castle island in the CURRENTLY OPEN level (L_CrystalCastle), after the artboard
 Artboard/styles_07.jpg: a moonlit night. A huge pale-cream full moon stands high in the north behind the island,
 the sky is indigo to violet with soft lavender clouds, everything in shade is violet, and violet mist fills the
-depths below the island.
+depths below the island. Pushed darker than the artboard for a menacing mood (2026-12-11): a cold, dim moon, a weak
+skylight, ink-violet mist instead of a bright lavender haze, hard contrast, so the blood-crimson foliage
+(scatter_crystal_plants.py) stands out against near-black rock.
 
   - Moon: a directional light from the north-north-east, behind the island as the game camera sees it (the camera
     looks north). The plateau and the tops of rocks get warm cream light and the cliff edges catch rim light,
@@ -36,16 +38,16 @@ SKY_MI = MAT_DIR + "/MI_CrystalNightSky"
 # Moon: high in the north, a little to the right (east) of the island as the camera sees it
 MOON_PITCH = -44.0                   # light travels down at this angle
 MOON_YAW = 108.0                     # travels towards the south-south-west (+Y, slightly -X)
-MOON_LUX = 2.4
-MOON_COLOUR = (0.9, 0.86, 1.0)       # pale lavender-white: lit grass stays cool, not sunny yellow
-SKY_LIGHT = 1.4
-SKY_TINT = (0.95, 0.88, 1.0)
-LOWER_HEMI = (0.16, 0.1, 0.28)
+MOON_LUX = 1.8
+MOON_COLOUR = (0.74, 0.78, 1.0)      # cold blue-white moonlight
+SKY_LIGHT = 0.55                     # weak: the shade stays dark (it was 1.4, a bright lavender haze)
+SKY_TINT = (0.72, 0.7, 1.0)
+LOWER_HEMI = (0.05, 0.025, 0.08)
 
 # Sky dome palette (linear)
-ZENITH = (0.004, 0.004, 0.02)
-HORIZON = (0.08, 0.05, 0.15)
-SKY_CLOUDS = (0.16, 0.12, 0.26)
+ZENITH = (0.002, 0.002, 0.01)
+HORIZON = (0.03, 0.018, 0.048)
+SKY_CLOUDS = (0.07, 0.045, 0.11)
 MOON_DISC = (1.0, 0.88, 0.6)
 
 # Height fog: the same layer as the other arenas (L_FloatingDesert, L_CustomCastle), recoloured for the night
@@ -53,8 +55,8 @@ FOG_Z = 555.0                        # fog height: just above the plateau (z ~ 0
 FOG_DENSITY = 0.05
 FOG_FALLOFF = 1.585                  # steep: thin at the camera, thick a few metres below the plateau
 FOG_MAX_OPACITY = 0.8
-FOG = (0.11, 0.075, 0.21)              # violet mist (the desert's is a dusky pink 0.55, 0.36, 0.42)
-FOG_MOON_GLOW = (0.32, 0.25, 0.22)     # warm glow looking towards the moon
+FOG = (0.035, 0.022, 0.055)            # ink-violet mist (the desert's is a dusky pink 0.55, 0.36, 0.42)
+FOG_MOON_GLOW = (0.16, 0.11, 0.11)     # faint glow looking towards the moon
 FOG_GLOW_EXPONENT = 6.0
 FOG_GLOW_START = 10000.0
 
@@ -62,7 +64,7 @@ FOG_GLOW_START = 10000.0
 MOON_VOLUMETRIC = 1.0
 SKY_VOLUMETRIC = 1.0
 VOL_SCATTER_G = 0.2
-VOL_ALBEDO = (0.86, 0.8, 1.0)        # a touch of lavender (the other arenas use white)
+VOL_ALBEDO = (0.6, 0.55, 0.78)       # darker, violet (the other arenas use white)
 VOL_EMISSIVE = (0.0, 0.0, 0.0)
 VOL_EXTINCTION = 1.0
 VOL_START = 0.0
@@ -184,11 +186,11 @@ def light():
     pp = spawn(unreal.PostProcessVolume, (0, 0, 0), label="PostProcess")
     pp.set_editor_property("unbound", True)
     s = pp.get_editor_property("settings")
-    for prop, value in (("bloom_intensity", 0.9), ("bloom_threshold", 0.8), ("vignette_intensity", 0.45),
+    for prop, value in (("bloom_intensity", 0.9), ("bloom_threshold", 0.8), ("vignette_intensity", 0.7),
                         ("ambient_occlusion_intensity", 0.7), ("ambient_occlusion_radius", 160.0),
-                        ("color_contrast", unreal.Vector4(1.06, 1.06, 1.06, 1.0)),
-                        ("color_saturation", unreal.Vector4(0.95, 0.92, 1.05, 1.0)),
-                        ("color_gain_shadows", unreal.Vector4(0.92, 0.88, 1.08, 1.0)),
+                        ("color_contrast", unreal.Vector4(1.15, 1.15, 1.15, 1.0)),
+                        ("color_saturation", unreal.Vector4(1.0, 0.9, 1.0, 1.0)),
+                        ("color_gain_shadows", unreal.Vector4(0.82, 0.76, 0.98, 1.0)),
                         ("color_gain_highlights", unreal.Vector4(1.04, 1.0, 0.94, 1.0))):
         s.set_editor_property("override_" + prop, True)
         s.set_editor_property(prop, value)
