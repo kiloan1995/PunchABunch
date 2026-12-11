@@ -30,6 +30,25 @@ namespace
 			Var->Set(Value, ECVF_SetByGameSetting);
 		}
 	}
+
+	void SetCVarFloat(const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			Var->Set(Value, ECVF_SetByGameSetting);
+		}
+	}
+
+	/**
+	 * r.Nanite.MaxPixelsPerEdge per ViewDistanceQuality level (Low..Cine), the Nanite counterpart of
+	 * r.StaticMeshLODDistanceScale in DefaultScalability.ini. Set from code because the cvar is not
+	 * ECVF_Scalability, and Scalability.ini may only set those (ensure in ConfigUtilities.cpp).
+	 */
+	float NaniteMaxPixelsPerEdge(int32 ViewDistanceQuality)
+	{
+		static constexpr float Values[] = {4.f, 2.f, 1.5f, 1.f, 1.f};
+		return Values[FMath::Clamp(ViewDistanceQuality, 0, static_cast<int32>(UE_ARRAY_COUNT(Values)) - 1)];
+	}
 }
 
 EAntiAliasingMethod UPABGameUserSettings::SanitizeAntiAliasing(int32 Method)
@@ -128,6 +147,7 @@ void UPABGameUserSettings::ApplyNonResolutionSettings()
 	AntiAliasingMethod = SanitizeAntiAliasing(AntiAliasingMethod);
 	SetCVarInt(TEXT("r.AntiAliasingMethod"), AntiAliasingMethod.GetValue());
 	SetCVarInt(TEXT("r.TemporalAA.Upsampling"), bTemporalUpsampling ? 1 : 0);
+	SetCVarFloat(TEXT("r.Nanite.MaxPixelsPerEdge"), NaniteMaxPixelsPerEdge(GetViewDistanceQuality()));
 }
 
 void UPABGameUserSettings::ApplyAudio(const UObject* WorldContext) const
