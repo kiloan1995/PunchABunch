@@ -1,5 +1,5 @@
 """
-Makes /Game/PAB/L_CustomCastle (the hand-built floating island) playable as an arena.
+Makes /Game/PAB/Maps/L_CustomCastle (the hand-built floating island) playable as an arena.
 
 Run in the open editor (Tools > Execute Python Script, or over the Unreal MCP server: exec this file), or headless:
   UnrealEditor-Cmd.exe PunchABunch.uproject -run=pythonscript -script=<copy without spaces>/setup_custom_castle_arena.py
@@ -22,7 +22,7 @@ import math
 
 import unreal
 
-MAP_PATH = "/Game/PAB/L_CustomCastle"
+MAP_PATH = "/Game/PAB/Maps/L_CustomCastle"
 FLOOR_ASSET = "/Game/PAB/Meshes/FloatingIsland/SM_CustomCastle_ArenaFloor"
 FOLDER = "Gameplay/Arena"
 TERRAIN_MESH = "SM_FloatingIsland_Terrain"

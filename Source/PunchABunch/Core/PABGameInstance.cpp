@@ -4,6 +4,7 @@
 #include "Core/PABAssets.h"
 #include "Core/PABGameUserSettings.h"
 #include "Core/PABMenuGameMode.h"
+#include "Core/PABSaveGame.h"
 #include "Core/PABTuning.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -108,7 +109,7 @@ void UPABGameInstance::Init()
 	// a mismatch with a bare "outdated" error. Keep it out of that checksum (engine compatibility is still
 	// checked) and compare versions in PreLogin instead (CheckJoinVersion), which can tell the player both.
 	FNetworkVersion::SetProjectVersion(TEXT("PunchABunch"));
-	PlayerName = FString::Printf(TEXT("Wizard%03d"), FMath::RandRange(1, 999));
+	LoadProfile();
 	const UPABTuning* T = UPABTuning::Get();
 	MatchSettings.Rounds = T->TournamentRounds;
 	MatchSettings.LivesPerRound = T->LivesPerRound;
@@ -121,6 +122,50 @@ void UPABGameInstance::Init()
 		GEngine->OnTravelFailure().AddUObject(this, &UPABGameInstance::HandleTravelFailure);
 	}
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UPABGameInstance::ShowPerfStats);
+}
+
+FString UPABGameInstance::GetSaveSlot() const
+{
+	const FWorldContext* Context = GetWorldContext();
+	if (Context && Context->WorldType == EWorldType::PIE)
+	{
+		return FString::Printf(TEXT("Profile_PIE%d"), Context->PIEInstance);
+	}
+	return TEXT("Profile");
+}
+
+void UPABGameInstance::LoadProfile()
+{
+	const UPABSaveGame* Save = Cast<UPABSaveGame>(UGameplayStatics::LoadGameFromSlot(GetSaveSlot(), 0));
+	if (Save && !Save->PlayerName.IsEmpty())
+	{
+		PlayerName = Save->PlayerName;
+		return;
+	}
+	PlayerName = FString::Printf(TEXT("Wizard%03d"), FMath::RandRange(1, 999));
+	// Saved right away, so the random name stays the player's until they change it.
+	SaveProfile();
+}
+
+void UPABGameInstance::SaveProfile() const
+{
+	UPABSaveGame* Save = Cast<UPABSaveGame>(UGameplayStatics::CreateSaveGameObject(UPABSaveGame::StaticClass()));
+	Save->PlayerName = PlayerName;
+	if (!UGameplayStatics::SaveGameToSlot(Save, GetSaveSlot(), 0))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not save the player profile to slot %s."), *GetSaveSlot());
+	}
+}
+
+void UPABGameInstance::SetPlayerName(const FString& NewName)
+{
+	const FString Clean = NewName.TrimStartAndEnd().Left(16).TrimStartAndEnd();
+	if (Clean.IsEmpty() || Clean == PlayerName)
+	{
+		return;
+	}
+	PlayerName = Clean;
+	SaveProfile();
 }
 
 void UPABGameInstance::ShowPerfStats(UWorld* LoadedWorld)

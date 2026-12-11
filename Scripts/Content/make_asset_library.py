@@ -25,9 +25,9 @@ LOBBY_MAP = "/Game/PAB/Maps/L_Lobby"
 
 # (map, name shown in the lobby, 16:9 lobby thumbnail), in lobby order
 ARENAS = [
-    ("/Game/PAB/Maps/L_Clocktower", "Moonlit Clocktower", "/Game/PAB/UI/Textures/T_UI_Arena_Clocktower"),
-    ("/Game/PAB/L_CustomCastle", "Floating Ruins", "/Game/PAB/UI/Textures/T_UI_Arena_CustomCastle"),
+    ("/Game/PAB/Maps/L_CustomCastle", "Floating Ruins", "/Game/PAB/UI/Textures/T_UI_Arena_CustomCastle"),
     ("/Game/PAB/Maps/L_FloatingDesert", "Forgotten Oasis", "/Game/PAB/UI/Textures/T_UI_Arena_FloatingDesert"),
+    ("/Game/PAB/Maps/L_CrystalCastle", "Crystal Castle", "/Game/PAB/UI/Textures/T_UI_Arena_CrystalCastle"),
 ]
 
 # EPABSfx entry -> sound

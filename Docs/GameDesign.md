@@ -34,15 +34,16 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
 - Kill credit goes to whoever bonked you in the last 4 s. End-of-match awards are Busiest Glove, Menace of the Skies and Clumsiest Broom.
 
 ## Arenas
-1. **Moonlit Clocktower (night):** slate tiles, a glowing clock tower, lanterns, braziers with flickering fire, ember chimneys, fireflies, the moon and stars.
-   - **4 Portals:** a fixed cycle A→B→C→D→A. You keep your speed and leave along the exit arrow. The floating orb shows the color of the destination portal.
-   - **Roof holes:** gaps with glowing rims that count as out of bounds.
+1. **Floating Ruins** (`L_CustomCastle`): the hand-built castle island. Arena setup: `setup_custom_castle_arena.py`.
 2. **Forgotten Oasis (dusk)** (`L_FloatingDesert`): a red-rock mesa floating in pink haze, with a small lake, a creek that pours off the edge as a waterfall, a ruined colonnade, a domed temple with braziers and statues, and palms.
    - Terrain: `Scripts/Content/build_desert_island.py`. Dressing and lighting: `dress_desert_island.py`. Arena setup (floor, flown-over props, spawns): `setup_floating_desert_arena.py`. Rerun the arena setup after the dressing or any prop move.
    - The whole top counts as arena, lake and creek included (riders hover over the water). Temples, columns, statues, palm trunks and big rocks are obstacles; rubble, low rocks and the creek bridge are flown over.
+3. **Crystal Castle (night)** (`L_CrystalCastle`, artboard `Artboard/styles_07.jpg`): a grassy plateau on a columnar grey-violet rock mass in violet fog, with a large shallow pond whose spillway pours off the front as a waterfall, crimson trees, tall rock pillars along the back rim and a floating roof gate beyond it.
+   - Terrain: `Scripts/Content/build_crystal_island.py`, then `build_crystal_gate.py`, `scatter_crystal_rocks.py`, `scatter_crystal_plants.py`, `light_crystal_island.py`. Arena setup (floor, flown-over props, spawns): `setup_crystal_castle_arena.py`. Rerun the arena setup after any prop move.
+   - The whole top counts as arena, pond and spillway included (riders hover over the water). The back pillars and the tall rim boulders are obstacles; low rim and lip rocks are flown over. Trees, the gate and the floating rocks have no collision. Spawns keep off the water.
 - The *Prickly Brambles* and *Bouncy Toadstools* (from the removed Sunflower Greenhouse) only appear on the main-menu backdrop now.
 
-### Burning barrels (Moonlit Clocktower)
+### Burning barrels (not placed in any arena at the moment)
 - **A physics prop.** It stands upright until something bumps it, then slides, tips over and rolls.
   - Riders bowl it along when they fly into it.
   - The Lodestone pull drags it closer, and the push or a punch knocks it away.
@@ -119,7 +120,7 @@ A cozy, colorful LAN party brawler. Chubby witches and wizards ride sparking bro
   - Guests press *I'm ready!*. The host's *Start* button unlocks once every guest is ready.
 - **Match:** the arenas use the lobby's rules. When the match ends, everyone returns to the lobby.
 - **In game:** Esc opens the pause menu (Resume / Options / Leave).
-- **Shortcut for testing:** opening an arena map directly (for example PIE in `L_Clocktower`) still gives the in-arena warm-up lobby, where you press Enter to start.
+- **Shortcut for testing:** opening an arena map directly (for example PIE in `L_CrystalCastle`) still gives the in-arena warm-up lobby, where you press Enter to start.
 
 ## Audio
 - `Scripts/Content/make_audio.py` synthesizes the placeholder sound effects and three music loops (`MUS_Menu`, `MUS_Battle`, `MUS_Quick`) and imports them into `/Game/PAB/Audio`. Set `PAB_AUDIO_ONLY=MUS_Quick` (comma-separated names) to import only some of them.

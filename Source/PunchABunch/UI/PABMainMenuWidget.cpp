@@ -71,11 +71,7 @@ void UPABMainMenuWidget::CommitName()
 {
 	if (UPABGameInstance* GI = GetGI())
 	{
-		const FString Name = NameBox->GetText().ToString().TrimStartAndEnd().Left(16);
-		if (!Name.IsEmpty())
-		{
-			GI->PlayerName = Name;
-		}
+		GI->SetPlayerName(NameBox->GetText().ToString());
 	}
 }
 

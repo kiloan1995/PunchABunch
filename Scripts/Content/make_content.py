@@ -3,7 +3,8 @@ Punch A Bunch - content bootstrap.
 
 Creates the blockout materials and maps that the C++ gameplay expects:
   /Game/PAB/Materials/M_PABToon, M_PABGlow, M_PABOutlinePP
-  /Game/PAB/Maps/L_Clocktower (night), L_Lobby (also the main menu's map), L_Transition
+  /Game/PAB/Maps/L_Lobby (also the main menu's map), L_Transition
+(The arena maps are built by their own scripts, e.g. build_crystal_island.py.)
 
 Run headless (after compiling the editor target):
   UnrealEditor-Cmd.exe PunchABunch.uproject -run=pythonscript -script="<abs path>/make_content.py"
@@ -11,14 +12,12 @@ or from the editor: Tools > Execute Python Script.
 
 Safe to re-run: existing maps are rebuilt; existing materials are kept unless FORCE_MATERIALS.
 """
-import math
 import unreal
 
 FORCE_MATERIALS = False
 
 MAT_DIR = "/Game/PAB/Materials"
 MAP_DIR = "/Game/PAB/Maps"
-HOVER_Z = 130.0
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -328,41 +327,6 @@ def spawn_island(name, theme, holes=()):
     return island
 
 
-def spawn_player_starts(rx=2000.0, ry=1500.0, scale=0.6, count=8):
-    for i in range(count):
-        a = 2.0 * math.pi * i / count
-        x, y = math.cos(a) * rx * scale, math.sin(a) * ry * scale
-        yaw = math.degrees(math.atan2(-y, -x))
-        spawn(unreal.PlayerStart, (x, y, HOVER_Z), (0, yaw, 0), label="Spawn_%d" % i)
-
-
-def face_center_yaw(x, y):
-    return math.degrees(math.atan2(-y, -x))
-
-
-def build_clocktower():
-    new_map("L_Clocktower")
-    setup_lighting(night=True)
-    island = spawn_island("Moonlit Clocktower", unreal.PABArenaTheme.CLOCKTOWER,
-                          holes=[(-520, 230, 230), (540, -260, 230), (1250, 640, 200), (-1250, -640, 200)])
-    try_set(island, "lamp_intensity", 60.0)
-    rerun(island)
-    spawn_player_starts()
-
-    colors = [unreal.LinearColor(0.1, 0.9, 1.0, 1), unreal.LinearColor(1.0, 0.2, 0.85, 1),
-              unreal.LinearColor(1.0, 0.8, 0.1, 1), unreal.LinearColor(0.4, 1.0, 0.2, 1)]
-    spots = [(-1440, 0), (0, -1060), (1440, 0), (0, 1060)]
-    portals = []
-    for i, (x, y) in enumerate(spots):
-        p = spawn(pab_class("PABPortal"), (x, y, HOVER_Z), (0, face_center_yaw(x, y), 0), label="Portal_%s" % "ABCD"[i])
-        p.set_editor_property("portal_color", colors[i])
-        portals.append(p)
-    for i, p in enumerate(portals):  # fixed cycle A->B->C->D->A
-        p.set_editor_property("destination", portals[(i + 1) % len(portals)])
-        rerun(p)
-    level_sub.save_current_level()
-
-
 def build_lobby():
     """Cozy night backdrop for the lobby screen (no pawns, just a camera)."""
     new_map("L_Lobby")
@@ -393,35 +357,12 @@ def build_if_needed(name, fn):
         log("map %s exists - skipped" % name)
 
 
-BARREL_SPOTS = {
-    "L_Clocktower": [(-300, -520), (320, 520), (950, -300)],
-}
-
-
-def add_barrels_if_missing(map_name):
-    """Adds burning barrels to an arena that has none yet (keeps hand-edited maps intact)."""
-    path = MAP_DIR + "/" + map_name
-    if not eal.does_asset_exist(path) or map_name not in BARREL_SPOTS:
-        return
-    level_sub.load_level(path)
-    cls = pab_class("PABBurningBarrel")
-    if any(a.get_class() == cls for a in actor_sub.get_all_level_actors()):
-        log("%s already has barrels - skipped" % map_name)
-        return
-    for i, (x, y) in enumerate(BARREL_SPOTS[map_name]):
-        spawn(cls, (x, y, 70), label="BurningBarrel_%d" % i)
-    level_sub.save_current_level()
-    log("%s: added %d burning barrels" % (map_name, len(BARREL_SPOTS[map_name])))
-
-
 def main():
     make_toon()
     make_glow()
     make_outline()
     build_if_needed("L_Transition", build_transition)
-    build_if_needed("L_Clocktower", build_clocktower)
     build_if_needed("L_Lobby", build_lobby)
-    add_barrels_if_missing("L_Clocktower")
     log("content done")
 
 

@@ -57,7 +57,10 @@ public:
 	TArray<FString> ArenaOrder;
 	EPABGadget LobbyGadget = EPABGadget::Lance;
 
+	/** Loaded from the savegame in Init (a random WizardNNN until the player picks one). Change it with SetPlayerName. */
 	UPROPERTY() FString PlayerName;
+	/** Cleans up the name (trimmed, at most 16 characters) and saves it. Empty names are ignored. */
+	void SetPlayerName(const FString& NewName);
 	UPROPERTY() FString StatusText;
 	UPROPERTY() TArray<FPABServerEntry> FoundServers;
 	bool bSearching = false;
@@ -92,6 +95,11 @@ public:
 
 
 private:
+	/** Savegame slot of this game instance (one per PIE instance, so PIE players keep their own names). */
+	FString GetSaveSlot() const;
+	void LoadProfile();
+	void SaveProfile() const;
+
 	IOnlineSessionPtr GetSessions() const;
 	void StartListenServer();
 	void OnCreateSessionComplete(FName SessionName, bool bSuccess);
