@@ -43,6 +43,7 @@
 !/Build/**/*.bmp
 !/Build/**/*.icns
 !/Build/**/*.plist
+!/Build/**/*.entitlements
 !/Build/**/*.xml
 !/Build/*/PakBlacklist*.txt
 /Build/*/FileOpenOrder/
