@@ -61,12 +61,17 @@ ROCK_VECTORS = {"hue_cliff": (0.3, 0.28, 0.32), "base_hue": (0.46, 0.44, 0.52), 
 ROCK_PARAMS = {"roughness_A": 0.85, "roughness_B": 1.0}
 WATER_MATS = [("Pond", MAT_POND), ("Spillway", MAT_POND), ("Waterfall", MAT_FALL), ("Foam", MAT_FALL_FOAM)]
 
-# The pack's water material is tuned for deep rivers (it fades over metres), so the ~40 cm pond has its own.
-WATER_SHALLOW = (0.3, 0.42, 0.55)
-WATER_DEEP = (0.12, 0.15, 0.32)      # dusky lavender-blue, like the moonlit pond in the artboard
+# The pack's water material is tuned for deep rivers (it fades over metres), so the ~40 cm pond has its own:
+# regular lit translucent water, no emissive.
+WATER_SHALLOW = (0.07, 0.13, 0.16)   # body colour of lit water: dark; its look comes from reflections and the bed
+WATER_DEEP = (0.02, 0.05, 0.1)
 SHORE_FADE = 6.0                     # cm of water depth over which the shore foam fades
-SHORE_FOAM = 0.25
-POND_SPECULAR = 0.25                # the pond mirrored the bright sky almost white at night
+SHORE_FOAM = 0.35                    # strength of the thin foam line at the shore
+WATER_DEPTH_FADE = 40.0              # cm of depth from the shallow to the deep tint
+WATER_OPACITY = (0.35, 0.8)          # shallow ... deep (looking straight down; Fresnel adds more at grazing angles)
+WATER_ROUGHNESS = 0.06
+WATER_NORMAL_STRENGTH = 0.5
+WATER_IOR = 1.2                      # mild refraction of the pond bed
 FALL_COLOUR = (0.45, 0.6, 0.78)     # light blue-lavender, as in the artboard
 
 # Colours (linear multipliers on the pack's textures)
@@ -773,40 +778,54 @@ def _translucent(mat, two_sided):
 
 
 def build_water_material():
-    """Stylized shallow water for the pond and the spillway (as in build_desert_island.py): clearer and foamy where
-    it meets the ground (depth fade), rippling normals panned across the world-space UVs."""
+    """Regular lit water for the pond and the spillway (no emissive): translucent with per-pixel forward shading, so
+    the moon and sky light it and reflect off it like any surface. Colour and opacity come from the water depth under
+    each pixel (depth fade): clear and light at the shore, a darker tint where it is deeper. Fresnel makes it less
+    see-through at grazing angles, panned normals ripple it, a thin foam line marks the shore, and the bed is
+    refracted slightly."""
     mat = _fresh_material(MAT_POND)
-    _translucent(mat, False)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    mat.set_editor_property("two_sided", False)
+    try:
+        mat.set_editor_property("refraction_method", unreal.RefractionMode.RM_INDEX_OF_REFRACTION)
+    except Exception:
+        pass
     MP = unreal.MaterialProperty
     n1 = _panned_tex(mat, T_WATER_N, 1.0, 1.0, 0.0, -0.09, -700, 600, True)
     n2 = _panned_tex(mat, T_WATER_N, 1.7, 1.7, 0.03, -0.16, -700, 800, True)
     nb = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -400, 700, const_alpha=0.5)
     _wire(n1, "RGB", nb, "A")
     _wire(n2, "RGB", nb, "B")
-    nf = _lerp(mat, _const3(mat, (0.0, 0.0, 1.0), -400, 550), "", nb, "", _expr(mat, unreal.MaterialExpressionConstant, -400, 850, r=0.55), "", -200, 650)
+    nf = _lerp(mat, _const3(mat, (0.0, 0.0, 1.0), -400, 550), "", nb, "", _expr(mat, unreal.MaterialExpressionConstant, -400, 850, r=WATER_NORMAL_STRENGTH), "", -200, 650)
     mel.connect_material_property(nf, "", MP.MP_NORMAL)
+
     shore = _expr(mat, unreal.MaterialExpressionDepthFade, -900, 0, fade_distance_default=SHORE_FADE)
-    deep = _expr(mat, unreal.MaterialExpressionDepthFade, -900, 150, fade_distance_default=40.0)
+    deep = _expr(mat, unreal.MaterialExpressionDepthFade, -900, 150, fade_distance_default=WATER_DEPTH_FADE)
     foam = _expr(mat, unreal.MaterialExpressionOneMinus, -700, 0)
     _wire(shore, "", foam, "")
+    foam_a = _mul(mat, foam, "", _expr(mat, unreal.MaterialExpressionConstant, -700, 80, r=SHORE_FOAM), "", -500, 50)
     col = _lerp(mat, _const3(mat, WATER_SHALLOW, -700, 200), "", _const3(mat, WATER_DEEP, -700, 300), "", deep, "", -500, 200)
-    foam_c = _mul(mat, foam, "", _expr(mat, unreal.MaterialExpressionConstant, -700, 80, r=SHORE_FOAM), "", -500, 50)
-    col2 = _expr(mat, unreal.MaterialExpressionAdd, -300, 150)
-    _wire(col, "", col2, "A")
-    _wire(foam_c, "", col2, "B")
+    col2 = _lerp(mat, col, "", _const3(mat, (0.8, 0.82, 0.85), -500, 320), "", foam_a, "", -300, 150)
     mel.connect_material_property(col2, "", MP.MP_BASE_COLOR)
-    mel.connect_material_property(_mul(mat, col2, "", _expr(mat, unreal.MaterialExpressionConstant, -300, 300, r=0.12), "", -100, 250),
-                                  "", MP.MP_EMISSIVE_COLOR)
-    op = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -500, 400, const_a=0.6, const_b=0.88)
+
+    fres = _expr(mat, unreal.MaterialExpressionFresnel, -700, 450, exponent=4.0, base_reflect_fraction=0.05)
+    op = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -500, 400, const_a=WATER_OPACITY[0], const_b=WATER_OPACITY[1])
     _wire(deep, "", op, "Alpha")
-    op2 = _expr(mat, unreal.MaterialExpressionAdd, -300, 400)
-    _wire(op, "", op2, "A")
-    _wire(foam_c, "", op2, "B")
-    op3 = _expr(mat, unreal.MaterialExpressionSaturate, -150, 400)
-    _wire(op2, "", op3, "")
-    mel.connect_material_property(op3, "", MP.MP_OPACITY)
-    mel.connect_material_property(_expr(mat, unreal.MaterialExpressionConstant, -150, 500, r=0.05), "", MP.MP_ROUGHNESS)
-    mel.connect_material_property(_expr(mat, unreal.MaterialExpressionConstant, -150, 550, r=POND_SPECULAR), "", MP.MP_SPECULAR)
+    op_f = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -350, 450, const_b=0.95)
+    _wire(op, "", op_f, "A")
+    _wire(fres, "", op_f, "Alpha")
+    op2 = _expr(mat, unreal.MaterialExpressionMax, -200, 400)
+    _wire(op_f, "", op2, "A")
+    _wire(foam_a, "", op2, "B")
+    mel.connect_material_property(op2, "", MP.MP_OPACITY)
+    rough = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -150, 500, const_a=WATER_ROUGHNESS, const_b=0.6)
+    _wire(foam_a, "", rough, "Alpha")
+    mel.connect_material_property(rough, "", MP.MP_ROUGHNESS)
+    mel.connect_material_property(_expr(mat, unreal.MaterialExpressionConstant, -150, 600, r=0.5), "", MP.MP_SPECULAR)
+    ior = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -150, 700, const_a=1.0, const_b=WATER_IOR)
+    _wire(deep, "", ior, "Alpha")
+    mel.connect_material_property(ior, "", MP.MP_REFRACTION)
     mel.recompile_material(mat)
     eal.save_asset(MAT_POND, only_if_is_dirty=False)
 
