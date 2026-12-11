@@ -4,7 +4,9 @@
   "description": "Helper scripts for the Punch A Bunch Unreal project",
   "scripts": {
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Build/build.ps1",
+    "build:mac": "bash Scripts/Build/build.sh",
     "run": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Build/run.ps1",
+    "run:mac": "bash Scripts/Build/run.sh",
     "asset-index": "powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Content/build_asset_index.ps1"
   }
 }
