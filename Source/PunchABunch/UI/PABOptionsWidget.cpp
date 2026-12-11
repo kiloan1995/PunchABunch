@@ -204,9 +204,19 @@ void UPABOptionsWidget::ApplyGraphics()
 	{
 		S->SetOverallScalabilityLevel(Quality->GetIndex());
 	}
-	S->SetViewDistanceQuality(MeshQuality->GetIndex());
+	// The menu shows four groups, but the engine has more. Without this, the hidden ones (Lumen GI and
+	// reflections, effects, post, foliage) only changed when the four matched and a preset was applied, so a
+	// Custom mix kept the expensive lighting and barely sped up.
+	const int32 Mesh = MeshQuality->GetIndex();
+	const int32 Shading = ShadingQuality->GetIndex();
+	S->SetViewDistanceQuality(Mesh);
+	S->SetFoliageQuality(Mesh);
 	S->SetTextureQuality(TextureQuality->GetIndex());
-	S->SetShadingQuality(ShadingQuality->GetIndex());
+	S->SetShadingQuality(Shading);
+	S->SetGlobalIlluminationQuality(Shading);
+	S->SetReflectionQuality(Shading);
+	S->SetPostProcessingQuality(Shading);
+	S->SetVisualEffectQuality(Shading);
 	S->SetShadowQuality(ShadowQuality->GetIndex());
 	S->AntiAliasingMethod = AAMethods[FMath::Clamp(AntiAliasing->GetIndex(), 0, (int32)UE_ARRAY_COUNT(AAMethods) - 1)];
 	S->bTemporalUpsampling = Upsampling->GetIndex() == 1;

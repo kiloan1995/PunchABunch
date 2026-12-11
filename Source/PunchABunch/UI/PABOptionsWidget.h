@@ -47,9 +47,10 @@ protected:
 
 	/** Overall preset: Low..Cinematic, or Custom when the groups below differ. */
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> Quality;
-	/** View distance scalability group (mesh LOD and draw distances). */
+	/** View distance and foliage scalability groups (mesh LOD, Nanite detail, draw distances). */
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> MeshQuality;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> TextureQuality;
+	/** Shading plus global illumination (Lumen), reflections, post processing and effects groups. */
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> ShadingQuality;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABSelector> ShadowQuality;
 
