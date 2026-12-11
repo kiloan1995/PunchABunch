@@ -11,6 +11,8 @@
 #include "GameFramework/PlayerController.h"
 #include "GeneralProjectSettings.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
+#include "Misc/Crc.h"
 #include "Misc/NetworkVersion.h"
 #include "Misc/PackageName.h"
 #include "OnlineSessionSettings.h"
@@ -92,11 +94,37 @@ void UPABGameInstance::ShowVersionMismatch(const FString& HostVersion)
 		HostVersion.IsEmpty() ? TEXT("unknown") : *HostVersion, *GetGameVersion()));
 }
 
-void UPABGameInstance::ShowDirectConnectFailure(const FString& Address)
+uint32 UPABGameInstance::GetNetworkChecksum()
 {
-	ShowInfoDialog(TEXT("No arena found"), FString::Printf(
+	FString VersionString = FApp::GetProjectName();
+	for (const FCustomVersion& Version : FNetworkVersion::GetNetworkCustomVersions().GetAllVersions())
+	{
+		VersionString += FString::Printf(TEXT(", %s: %d"), *Version.GetFriendlyName().ToString(), Version.Version);
+	}
+	const uint32 Checksum = FCrc::StrCrc32(*VersionString.ToLower());
+	UE_LOG(LogTemp, Log, TEXT("PAB network version: %s (Checksum: %u)"), *VersionString, Checksum);
+	return Checksum;
+}
+
+void UPABGameInstance::ShowDirectConnectFailure(const FString& Address, const FString& Error)
+{
+	const bool bOutdated = Error.Contains(TEXT("outdated"), ESearchCase::IgnoreCase)
+		|| Error.Contains(TEXT("incompatible"), ESearchCase::IgnoreCase);
+	if (bOutdated)
+	{
+		ShowInfoDialog(TEXT("Incompatible game"), FString::Printf(
+			TEXT("The game at %s was reached, but it was built with a different engine version, so you can't play together.\n\nDetails: %s"),
+			*Address, *Error));
+		return;
+	}
+	FString Message = FString::Printf(
 		TEXT("Could not reach a game at %s.\n\nCheck the address, make sure your friend is hosting, and that port 7777 (UDP) is open on their side."),
-		*Address));
+		*Address);
+	if (!Error.IsEmpty())
+	{
+		Message += FString::Printf(TEXT("\n\nDetails: %s"), *Error);
+	}
+	ShowInfoDialog(TEXT("No arena found"), Message);
 }
 
 bool UPABGameInstance::HandleVersionRejection(const FString& Error)
@@ -113,10 +141,13 @@ bool UPABGameInstance::HandleVersionRejection(const FString& Error)
 void UPABGameInstance::Init()
 {
 	Super::Init();
-	// The engine's connection handshake folds the project version into its compatibility checksum and rejects
-	// a mismatch with a bare "outdated" error. Keep it out of that checksum (engine compatibility is still
-	// checked) and compare versions in PreLogin instead (CheckJoinVersion), which can tell the player both.
-	FNetworkVersion::SetProjectVersion(TEXT("PunchABunch"));
+	// The engine's connection handshake compares a checksum of the project version and the engine changelist
+	// compiled into each package, and rejects a mismatch with a bare "outdated" error. Neither belongs there:
+	// the project version is compared in PreLogin instead (CheckJoinVersion), which can tell the player both,
+	// and the changelist can differ between the Windows and Mac packages of the same engine version, which
+	// blocked cross-platform play. Keep the engine's network protocol versions, which must really match.
+	FNetworkVersion::GetLocalNetworkVersionOverride.BindStatic(&UPABGameInstance::GetNetworkChecksum);
+	FNetworkVersion::InvalidateNetworkChecksum();
 	LoadProfile();
 	const UPABTuning* T = UPABTuning::Get();
 	MatchSettings.Rounds = T->TournamentRounds;
@@ -546,7 +577,7 @@ void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver
 		StatusText = FString::Printf(TEXT("Connection lost: %s"), *Error);
 		if (!DirectAddress.IsEmpty())
 		{
-			ShowDirectConnectFailure(DirectAddress);
+			ShowDirectConnectFailure(DirectAddress, Error);
 		}
 	}
 	if (IOnlineSessionPtr Sessions = GetSessions())
@@ -568,7 +599,7 @@ void UPABGameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type F
 		StatusText = FString::Printf(TEXT("Travel failed: %s"), *Error);
 		if (!DirectAddress.IsEmpty())
 		{
-			ShowDirectConnectFailure(DirectAddress);
+			ShowDirectConnectFailure(DirectAddress, Error);
 		}
 	}
 }

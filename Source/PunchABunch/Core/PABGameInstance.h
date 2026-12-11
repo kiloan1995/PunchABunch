@@ -121,7 +121,9 @@ private:
 	/** Turns a version rejection from the host into the info dialog. True if Error was one. */
 	bool HandleVersionRejection(const FString& Error);
 	void ShowVersionMismatch(const FString& HostVersion);
-	void ShowDirectConnectFailure(const FString& Address);
+	void ShowDirectConnectFailure(const FString& Address, const FString& Error);
+	/** Engine network compatibility checksum without the platform-specific changelist (see Init). */
+	static uint32 GetNetworkChecksum();
 	/** Map loads clear the viewport, so the perf readout is added again after each one. */
 	void ShowPerfStats(UWorld* LoadedWorld = nullptr);
 
