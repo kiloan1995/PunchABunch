@@ -13,12 +13,13 @@ Gameplay camera looks north (-Y) from the south, so screen right = +X, screen le
 
 Everything is made from Asian_Village assets:
   - SM_CrystalIsland_Terrain (/Game/PAB/Meshes/CrystalIsland): about 40 m (X) x 30 m (Y), walkable top at z ~ 0,
-    centred on the origin. Slot 0 "Ground" (M_CrystalGround: grass, with rock (vertex colour R), wet darkening (G),
-    pebbles (B) and bare earth (A)); slot 1 "Cliff" (M_CrystalCliff: the pack's cliff texture tinted grey-violet,
+    centred on the origin. Slot 0 "Ground" (M_CrystalGround: grass, with rock (vertex colour R), smooth silt
+    patches on the mud (G, paintable), pebbles (B) and bare earth (A); UV channel 1 holds wet darkening (U) and the
+    mud of the pond and spillway bed (V)); slot 1 "Cliff" (M_CrystalCliff: the pack's cliff texture tinted grey-violet,
     moss on every upward-facing ledge, vertex colour R = darkening, G = wet, B = extra moss). Collision: complex as
     simple.
-  - SM_CrystalIsland_Water: slots 0 pond and 1 spillway (MI_CrystalPond, a child of the pack's MI_water_01_Inst
-    tuned for shallow water), 2 the waterfall ribbon (MI_CrystalWaterfall, a child of MI_waterfall_01_Inst).
+  - SM_CrystalIsland_Water: slots 0 pond and 1 spillway (M_CrystalPond: regular lit translucent water, no
+    emissive), 2 the waterfall ribbon (M_CrystalWaterfall) and 3 its foam (M_CrystalWaterfallFoam).
     No collision, no shadow.
   - The pack's moss-topped cliff rocks (SM_cliff_01..03): rock bands along the cliff, pieces under the island,
     tall pillars rising over the back (north) rim, boulders at the waterfall's lip and small rocks on the pond shore.
@@ -50,6 +51,8 @@ T_GRASS = (LT + "grass/T_grass_BaseColor", LT + "grass/T_grass_Normal")
 T_MOSS = (LT + "moss/T_moss_BaseColor", LT + "moss/T_moss_Normal")
 T_DIRT = (LT + "ground/T_ground_BaseColor", LT + "ground/T_ground_Normal")
 T_STONES = (LT + "stones/T_stones_BaseColor", LT + "stones/T_stones_Normal")
+T_MUD = (LT + "soil/T_soil_BaseColor", LT + "soil/T_soil_Normal")       # the pond and spillway bed
+T_SILT = (LT + "sand/T_sand_BaseColor", LT + "sand/T_sand_Normal")      # smooth rippled silt: variation on the mud
 T_ROCK = (AV + "textures/cliff_textures/T_cliff_base_BaseColor", LT + "cliff/T_cliff_Normal")
 T_WATER_N = AV + "textures/water_textures/T_noise_water_A_Normal"
 T_STREAKS = AV + "textures/landscape_textures/T_landscape_01_Mask"  # grey noise, stretched along the fall
@@ -310,6 +313,14 @@ rock_patch_noise = Waves(8, 500.0, 1400.0, paint_rng)
 rock_detail_noise = Waves(6, 140.0, 320.0, paint_rng)
 dirt_noise = Waves(8, 600.0, 1600.0, paint_rng)
 dirt_detail = Waves(6, 120.0, 280.0, paint_rng)
+shore_noise = Waves(8, 120.0, 420.0, random.Random(SEED + 3000))   # own seed: keeps the other noises unchanged
+silt_noise = Waves(8, 250.0, 700.0, random.Random(SEED + 3001))
+silt_detail = Waves(6, 60.0, 160.0, random.Random(SEED + 3002))
+SHORE_PEBBLES = 0.03                 # how much the shore bands' edges wander (in units of the pond radius)
+SHORE_EARTH = 0.85                   # bare earth between the pebbles and the grass
+MUD_TINT = (0.5, 0.46, 0.42)         # dark, wet-looking mud
+SILT_TINT = (0.6, 0.6, 0.58)         # the yellow sand turned into grey-beige silt
+SILT_AMOUNT = 0.85                   # strongest silt patches (vertex colour G, also paintable by hand)
 rim_noise = periodic([(5, 0.3), (11, 0.25), (23, 0.2), (41, 0.15)], paint_rng)
 
 # Low mossy rock outcrops near the corners (centre, radius, height)
@@ -328,7 +339,8 @@ def mound_amount(x, y):
 
 
 def top_sample(x, y, t):
-    """(height, (rock, wet, pebbles, earth)) of the walkable top at a world point; t = 0 centre ... 1 lip."""
+    """(height, (rock, silt, pebbles, earth, wet, mud)) of the walkable top at a world point; t = 0 centre ... 1 lip.
+    The first four go into the vertex colour (RGBA), wet and mud into UV channel 1."""
     h = 8.0 * top_noise(x, y) + 3.0 * top_detail(x, y) + 1.0 * ripple(x, y)
     mound = mound_amount(x, y)
     h += mound
@@ -340,6 +352,7 @@ def top_sample(x, y, t):
     earth = 0.55 * smoothstep(1.0, 1.4, dirt_noise(x, y) + 0.3 * dirt_detail(x, y))
     wet = 0.0
     pebbles = 0.0
+    mud = 0.0
 
     # pond: a shallow bowl, the banks sloping gently down to the water
     dn = lake_dn(x, y)
@@ -350,8 +363,14 @@ def top_sample(x, y, t):
         h = min(h, bowl)
         wet = max(wet, 1.0 - smoothstep(0.98, 1.06, dn))
         wet = max(wet, 0.3 * (1.0 - smoothstep(1.05, 1.35, dn)))      # damp banks
-        pebbles = max(pebbles, 1.0 - smoothstep(0.55, 0.8, dn))       # pebbles in the deeper middle, moss in the shallows
-        earth *= smoothstep(1.1, 1.3, dn)
+        # shore: pebbles under the whole pond and a little way up the bank, then bare earth fading into the grass;
+        # the band edges are broken up by noise so they don't read as perfect rings
+        sn = SHORE_PEBBLES * shore_noise(x, y)
+        mud = max(mud, 1.0 - smoothstep(0.88 + sn, 0.95 + sn, dn))      # mud on the bed
+        # pebbles from the shallows a little way up the bank
+        pebbles = max(pebbles, smoothstep(0.84 + sn, 0.92 + sn, dn) * (1.0 - smoothstep(1.03 + sn, 1.1 + sn, dn)))
+        earth = max(earth * smoothstep(1.12, 1.3, dn),
+                    SHORE_EARTH * (1.0 - smoothstep(1.12 + sn, 1.26 + 1.5 * sn, dn)))
         rock *= smoothstep(1.15, 1.5, dn)
 
     # spillway: a shallow channel from the pond to the lip, deeper towards the edge
@@ -368,20 +387,29 @@ def top_sample(x, y, t):
             h = bed_h + rise
         wet = max(wet, 1.0 - smoothstep(hw * 0.95, hw * 1.4, d))
         wet = max(wet, 0.35 * (1.0 - smoothstep(hw * 1.4, hw * 3.0, d)))
-        pebbles = max(pebbles, 1.0 - smoothstep(hw * 0.7, hw * 1.0, d))
-        bank = 1.0 - smoothstep(hw * 1.1, hw * 2.2, d)
+        sn = SHORE_PEBBLES * shore_noise(x, y) * 2.0
+        outside = smoothstep(0.9, 1.0, dn)                               # 0 in the pond: there the pond's shore rules
+        fast = smoothstep(0.55, 0.85, s)                                 # towards the lip the current washes the mud away
+        mud = max(mud, (1.0 - smoothstep(hw * 0.5, hw * 0.75, d)) * (1.0 - fast))
+        band = max(smoothstep(hw * 0.45, hw * 0.7, d), fast)             # pebbles on the banks, and the whole bed near the lip
+        pebbles = max(pebbles * (1.0 - outside),
+                      outside * band * (1.0 - smoothstep(hw * (1.2 + sn), hw * (1.45 + sn), d)))
+        bank = 1.0 - smoothstep(hw * 1.4, hw * 2.4, d)
         rock = max(rock, bank * smoothstep(0.4, 0.8, s) * (1.0 - pebbles))
-        earth *= smoothstep(hw * 0.8, hw * 1.6, d)
-    return h, (rock, wet, pebbles, earth)
+        earth = max(earth * smoothstep(hw * 1.4, hw * 2.0, d),
+                    SHORE_EARTH * (1.0 - smoothstep(hw * (1.45 + sn), hw * (2.0 + sn), d)))
+    silt = mud * SILT_AMOUNT * smoothstep(0.0, 0.6, silt_noise(x, y) + 0.35 * silt_detail(x, y))
+    return h, (rock, silt, pebbles, earth, wet, mud)
 
 
 def build_top():
-    verts, uvs, tris, cols = [], [], [], []
+    verts, uvs, tris, cols, uv1 = [], [], [], [], []
     wx, wy = warp(0.0, 0.0)
     h, c = top_sample(wx, wy, 0.0)
     verts.append((wx, wy, h))
     uvs.append((wx / 100.0, wy / 100.0))
-    cols.append(c)
+    cols.append(c[:4])
+    uv1.append(c[4:])
     for i in range(1, NR + 1):
         t = 1.0 - (1.0 - i / NR) ** 1.2
         for j in range(NA):
@@ -390,7 +418,8 @@ def build_top():
             h, c = top_sample(wx, wy, t)
             verts.append((wx, wy, h))
             uvs.append((wx / 100.0, wy / 100.0))
-            cols.append(c)
+            cols.append(c[:4])
+            uv1.append(c[4:])
 
     def vid(i, j):
         return 1 + (i - 1) * NA + (j % NA)
@@ -403,7 +432,7 @@ def build_top():
             tris.append((a, c_, b))
             tris.append((a, d, c_))
     edge = [verts[vid(NR, j)] for j in range(NA)]
-    return verts, uvs, tris, edge, cols
+    return verts, uvs, tris, edge, cols, uv1
 
 
 # ---------------------------------------------------------------- cliff
@@ -695,27 +724,39 @@ def _fresh_material(path):
 
 
 def build_ground_material():
-    """Grass, with bare earth (vertex A), rock (R), pebbles (B) and wet darkening (G). UV0 is world / 100 cm."""
+    """Grass, with bare earth (vertex A), rock (R), mud on the water bed (UV1.y), smooth silt patches on the mud
+    (vertex G, paintable), pebbles (B) and wet darkening (UV1.x). UV0 is world / 100 cm."""
     mat = _fresh_material(MAT_GROUND)
     MP = unreal.MaterialProperty
     vc = _expr(mat, unreal.MaterialExpressionVertexColor, -900, 700)
+    uv1 = _expr(mat, unreal.MaterialExpressionTextureCoordinate, -1100, 800, coordinate_index=1)
+    wet_w = _expr(mat, unreal.MaterialExpressionComponentMask, -950, 760, r=True, g=False, b=False, a=False)
+    _wire(uv1, "", wet_w, "")
+    mud_w = _expr(mat, unreal.MaterialExpressionComponentMask, -950, 840, r=False, g=True, b=False, a=False)
+    _wire(uv1, "", mud_w, "")
     grass = _mul(mat, _tex(mat, T_GRASS[0], 0.25, -900, -700), "RGB", _const3(mat, GRASS_TINT, -900, -550), "", -600, -700)
     earth = _tex(mat, T_DIRT[0], 0.3, -900, -400)
     rock = _mul(mat, _tex(mat, T_ROCK[0], 0.2, -900, -100), "RGB", _const3(mat, ROCK_TINT, -900, 50), "", -600, -100)
-    peb = _tex(mat, T_STONES[0], 0.5, -900, 200)
+    mud = _mul(mat, _tex(mat, T_MUD[0], 0.3, -900, 100), "RGB", _const3(mat, MUD_TINT, -900, 180), "", -600, 100)
+    silt = _mul(mat, _tex(mat, T_SILT[0], 0.35, -900, 260), "RGB", _const3(mat, SILT_TINT, -900, 340), "", -600, 260)
+    peb = _tex(mat, T_STONES[0], 0.5, -900, 420)
     c0 = _lerp(mat, grass, "", earth, "RGB", vc, "A", -400, -550)
     c1 = _lerp(mat, c0, "", rock, "", vc, "R", -300, -350)
-    c2 = _lerp(mat, c1, "", peb, "RGB", vc, "B", -200, -200)
+    c2 = _lerp(mat, c1, "", mud, "", mud_w, "", -250, -250)
+    c3 = _lerp(mat, c2, "", silt, "", vc, "G", -220, -180)
+    c4 = _lerp(mat, c3, "", peb, "RGB", vc, "B", -200, -100)
     wet = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -400, 600, const_a=1.0, const_b=WET_DARK)
-    _wire(vc, "G", wet, "Alpha")
-    mel.connect_material_property(_mul(mat, c2, "", wet, "", -50, -150), "", MP.MP_BASE_COLOR)
+    _wire(wet_w, "", wet, "Alpha")
+    mel.connect_material_property(_mul(mat, c4, "", wet, "", -50, -150), "", MP.MP_BASE_COLOR)
     n0 = _lerp(mat, _tex(mat, T_GRASS[1], 0.25, -900, 900, True), "RGB", _tex(mat, T_DIRT[1], 0.3, -900, 1100, True), "RGB",
                vc, "A", -400, 950)
     n1 = _lerp(mat, n0, "", _tex(mat, T_ROCK[1], 0.2, -900, 1300, True), "RGB", vc, "R", -300, 1000)
-    n2 = _lerp(mat, n1, "", _tex(mat, T_STONES[1], 0.5, -900, 1500, True), "RGB", vc, "B", -200, 1050)
-    mel.connect_material_property(n2, "", MP.MP_NORMAL)
+    n2 = _lerp(mat, n1, "", _tex(mat, T_MUD[1], 0.3, -900, 1500, True), "RGB", mud_w, "", -280, 1050)
+    n3 = _lerp(mat, n2, "", _tex(mat, T_SILT[1], 0.35, -900, 1700, True), "RGB", vc, "G", -240, 1100)
+    n4 = _lerp(mat, n3, "", _tex(mat, T_STONES[1], 0.5, -900, 1900, True), "RGB", vc, "B", -200, 1150)
+    mel.connect_material_property(n4, "", MP.MP_NORMAL)
     rough = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -250, 700, const_a=0.95, const_b=0.4)
-    _wire(vc, "G", rough, "Alpha")
+    _wire(wet_w, "", rough, "Alpha")
     mel.connect_material_property(rough, "", MP.MP_ROUGHNESS)
     mel.recompile_material(mat)
     eal.save_asset(MAT_GROUND, only_if_is_dirty=False)
@@ -889,10 +930,12 @@ def build_material_instance(path, parent_path, scalars, vectors=None):
 
 
 # ---------------------------------------------------------------- mesh assets
-def to_buffers(verts, uvs, tris, cols=None):
+def to_buffers(verts, uvs, tris, cols=None, uv1=None):
     buf = unreal.GeometryScriptSimpleMeshBuffers()
     buf.vertices = [unreal.Vector(x, y, z) for x, y, z in verts]
     buf.uv0 = [unreal.Vector2D(u, v) for u, v in uvs]
+    if uv1 is not None:
+        buf.uv1 = [unreal.Vector2D(u, v) for u, v in uv1]
     buf.triangles = [unreal.IntVector(a, b, c) for a, b, c in tris]
     cols = cols or [(1.0, 1.0, 1.0)] * len(verts)
     buf.vertex_colors = [unreal.LinearColor(*c) if len(c) == 4 else unreal.LinearColor(*c, 1.0) for c in cols]
@@ -932,12 +975,12 @@ EDGE = []
 def build_terrain_assets():
     build_ground_material()
     build_cliff_material()
-    top_v, top_uv, top_t, edge, top_c = build_top()
+    top_v, top_uv, top_t, edge, top_c, top_uv1 = build_top()
     EDGE[:] = edge
     wall_v, wall_uv, wall_t, wall_c = build_wall(edge)
     dm = unreal.DynamicMesh()
-    unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(dm, to_buffers(top_v, top_uv, top_t, top_c), 0)
-    unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(dm, to_buffers(wall_v, wall_uv, wall_t, wall_c), 1)
+    unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(dm, to_buffers(top_v, top_uv, top_t, top_c, top_uv1), 0)
+    unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(dm, to_buffers(wall_v, wall_uv, wall_t, wall_c, [(0.0, 0.0)] * len(wall_v)), 1)
     terrain = write_mesh(dm, TERRAIN_ASSET, [("Ground", MAT_GROUND), ("Cliff", MAT_CLIFF)], True)
     log("terrain: %d verts, %d tris" % (len(top_v) + len(wall_v), len(top_t) + len(wall_t)))
 
