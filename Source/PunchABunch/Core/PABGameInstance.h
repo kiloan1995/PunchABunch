@@ -83,6 +83,15 @@ public:
 	void HostGame();
 	void RefreshServers();
 	void JoinServer(int32 Index);
+	/**
+	 * Direct Connect: joins a host by IP address or host name, with an optional ":port" (default 7777).
+	 * False (and StatusText says why) if Address can't be one.
+	 */
+	bool JoinByAddress(const FString& Address);
+	/** This machine's LAN address, for hosts to tell friends who use Direct Connect. Empty if unknown. */
+	static FString GetLocalAddress();
+	/** Last address typed into Direct Connect (saved with the profile). */
+	UPROPERTY() FString LastDirectAddress;
 	void LeaveToMenu();
 
 	/**
@@ -112,8 +121,15 @@ private:
 	/** Turns a version rejection from the host into the info dialog. True if Error was one. */
 	bool HandleVersionRejection(const FString& Error);
 	void ShowVersionMismatch(const FString& HostVersion);
+	void ShowDirectConnectFailure(const FString& Address);
 	/** Map loads clear the viewport, so the perf readout is added again after each one. */
 	void ShowPerfStats(UWorld* LoadedWorld = nullptr);
+
+	/** PostLoadMapWithWorld: perf readout, and the end of a pending direct connect. */
+	void HandlePostLoadMap(UWorld* LoadedWorld);
+
+	/** Address of a Direct Connect attempt until it reaches the host; a failure meanwhile opens the info dialog. */
+	FString PendingDirectAddress;
 
 	TSharedPtr<SPABPerfStats> PerfStats;
 	FDelegateHandle PostLoadMapHandle;

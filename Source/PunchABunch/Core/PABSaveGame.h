@@ -14,4 +14,6 @@ class PUNCHABUNCH_API UPABSaveGame : public USaveGame
 public:
 	/** Name shown to other players. Empty until the player picks one. */
 	UPROPERTY() FString PlayerName;
+	/** Last address typed into Direct Connect. */
+	UPROPERTY() FString LastDirectAddress;
 };

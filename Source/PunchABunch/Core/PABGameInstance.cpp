@@ -16,6 +16,7 @@
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
+#include "SocketSubsystem.h"
 #include "UI/SPABPerfStats.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -91,6 +92,13 @@ void UPABGameInstance::ShowVersionMismatch(const FString& HostVersion)
 		HostVersion.IsEmpty() ? TEXT("unknown") : *HostVersion, *GetGameVersion()));
 }
 
+void UPABGameInstance::ShowDirectConnectFailure(const FString& Address)
+{
+	ShowInfoDialog(TEXT("No arena found"), FString::Printf(
+		TEXT("Could not reach a game at %s.\n\nCheck the address, make sure your friend is hosting, and that port 7777 (UDP) is open on their side."),
+		*Address));
+}
+
 bool UPABGameInstance::HandleVersionRejection(const FString& Error)
 {
 	const int32 At = Error.Find(VersionRejectPrefix);
@@ -121,7 +129,7 @@ void UPABGameInstance::Init()
 		GEngine->OnNetworkFailure().AddUObject(this, &UPABGameInstance::HandleNetworkFailure);
 		GEngine->OnTravelFailure().AddUObject(this, &UPABGameInstance::HandleTravelFailure);
 	}
-	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UPABGameInstance::ShowPerfStats);
+	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UPABGameInstance::HandlePostLoadMap);
 }
 
 FString UPABGameInstance::GetSaveSlot() const
@@ -137,6 +145,10 @@ FString UPABGameInstance::GetSaveSlot() const
 void UPABGameInstance::LoadProfile()
 {
 	const UPABSaveGame* Save = Cast<UPABSaveGame>(UGameplayStatics::LoadGameFromSlot(GetSaveSlot(), 0));
+	if (Save)
+	{
+		LastDirectAddress = Save->LastDirectAddress;
+	}
 	if (Save && !Save->PlayerName.IsEmpty())
 	{
 		PlayerName = Save->PlayerName;
@@ -151,6 +163,7 @@ void UPABGameInstance::SaveProfile() const
 {
 	UPABSaveGame* Save = Cast<UPABSaveGame>(UGameplayStatics::CreateSaveGameObject(UPABSaveGame::StaticClass()));
 	Save->PlayerName = PlayerName;
+	Save->LastDirectAddress = LastDirectAddress;
 	if (!UGameplayStatics::SaveGameToSlot(Save, GetSaveSlot(), 0))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Could not save the player profile to slot %s."), *GetSaveSlot());
@@ -166,6 +179,16 @@ void UPABGameInstance::SetPlayerName(const FString& NewName)
 	}
 	PlayerName = Clean;
 	SaveProfile();
+}
+
+void UPABGameInstance::HandlePostLoadMap(UWorld* LoadedWorld)
+{
+	// A map loaded as a client means the direct connect reached its host.
+	if (LoadedWorld && LoadedWorld->GetGameInstance() == this && LoadedWorld->GetNetMode() == NM_Client)
+	{
+		PendingDirectAddress.Reset();
+	}
+	ShowPerfStats(LoadedWorld);
 }
 
 void UPABGameInstance::ShowPerfStats(UWorld* LoadedWorld)
@@ -295,6 +318,7 @@ FString UPABGameInstance::GetArenaMapForRound(int32 Round) const
 
 void UPABGameInstance::HostGame()
 {
+	PendingDirectAddress.Reset();
 	IOnlineSessionPtr Sessions = GetSessions();
 	if (!Sessions.IsValid())
 	{
@@ -411,6 +435,7 @@ void UPABGameInstance::JoinServer(int32 Index)
 	{
 		Sessions->DestroySession(NAME_GameSession);
 	}
+	PendingDirectAddress.Reset();
 	StatusText = TEXT("Joining...");
 	JoinHandle = Sessions->AddOnJoinSessionCompleteDelegate_Handle(
 		FOnJoinSessionCompleteDelegate::CreateUObject(this, &UPABGameInstance::OnJoinSessionComplete));
@@ -433,6 +458,53 @@ void UPABGameInstance::OnJoinSessionComplete(FName SessionName, EOnJoinSessionCo
 		return;
 	}
 	TravelToSession(Url);
+}
+
+bool UPABGameInstance::JoinByAddress(const FString& Address)
+{
+	const FString Clean = Address.TrimStartAndEnd();
+	// A URL's separators would let the address smuggle in options or a map; a host name or IP never has them.
+	static const TCHAR* Forbidden = TEXT(" \t?#/\\");
+	bool bBad = Clean.IsEmpty();
+	for (const TCHAR* C = Forbidden; *C && !bBad; ++C)
+	{
+		bBad = Clean.Contains(FString(1, C), ESearchCase::CaseSensitive);
+	}
+	if (bBad)
+	{
+		StatusText = TEXT("Enter the host's IP address, e.g. 192.168.0.12");
+		OnServerListChanged.Broadcast();
+		return false;
+	}
+	if (Clean != LastDirectAddress)
+	{
+		LastDirectAddress = Clean;
+		SaveProfile();
+	}
+	if (IOnlineSessionPtr Sessions = GetSessions())
+	{
+		if (Sessions->GetNamedSession(NAME_GameSession))
+		{
+			Sessions->DestroySession(NAME_GameSession);
+		}
+	}
+	PendingDirectAddress = Clean;
+	TravelToSession(Clean);
+	StatusText = FString::Printf(TEXT("Connecting to %s..."), *Clean);
+	OnServerListChanged.Broadcast();
+	return true;
+}
+
+FString UPABGameInstance::GetLocalAddress()
+{
+	ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+	if (!Sockets)
+	{
+		return FString();
+	}
+	bool bCanBindAll = false;
+	const TSharedRef<FInternetAddr> Addr = Sockets->GetLocalHostAddr(*GLog, bCanBindAll);
+	return Addr->IsValid() ? Addr->ToString(false) : FString();
 }
 
 void UPABGameInstance::TravelToSession(const FString& Url)
@@ -467,9 +539,15 @@ void UPABGameInstance::LeaveToMenu()
 void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error)
 {
 	bMatchInProgress = false;
+	const FString DirectAddress = PendingDirectAddress;
+	PendingDirectAddress.Reset();
 	if (!HandleVersionRejection(Error))
 	{
 		StatusText = FString::Printf(TEXT("Connection lost: %s"), *Error);
+		if (!DirectAddress.IsEmpty())
+		{
+			ShowDirectConnectFailure(DirectAddress);
+		}
 	}
 	if (IOnlineSessionPtr Sessions = GetSessions())
 	{
@@ -483,8 +561,14 @@ void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver
 void UPABGameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error)
 {
 	bMatchInProgress = false;
+	const FString DirectAddress = PendingDirectAddress;
+	PendingDirectAddress.Reset();
 	if (!HandleVersionRejection(Error))
 	{
 		StatusText = FString::Printf(TEXT("Travel failed: %s"), *Error);
+		if (!DirectAddress.IsEmpty())
+		{
+			ShowDirectConnectFailure(DirectAddress);
+		}
 	}
 }

@@ -20,6 +20,7 @@ void UPABMainMenuWidget::NativeOnInitialized()
 	Super::NativeOnInitialized();
 
 	PlayButton->OnClickedNative.AddWeakLambda(this, [this]() { ShowPage(PagePlay); });
+	DirectConnectButton->OnClickedNative.AddWeakLambda(this, [this]() { ShowPage(PageDirect); });
 	SettingsButton->OnClickedNative.AddWeakLambda(this, [this]() { ShowPage(PageOptions); });
 	QuitButton->OnClickedNative.AddWeakLambda(this, [this]()
 	{
@@ -40,6 +41,9 @@ void UPABMainMenuWidget::NativeOnInitialized()
 		CommitName();
 		if (UPABGameInstance* G = GetGI()) { G->RefreshServers(); }
 	});
+	ConnectButton->OnClickedNative.AddWeakLambda(this, [this]() { ConnectDirect(); });
+	DirectBackButton->OnClickedNative.AddWeakLambda(this, [this]() { ShowPage(PageMain); });
+	AddressBox->OnTextCommitted.AddDynamic(this, &UPABMainMenuWidget::OnAddressCommitted);
 	DialogOkButton->OnClickedNative.AddWeakLambda(this, [this]()
 	{
 		if (UPABGameInstance* G = GetGI()) { G->CloseInfoDialog(); }
@@ -49,12 +53,13 @@ void UPABMainMenuWidget::NativeOnInitialized()
 	if (UPABGameInstance* GI = GetGI())
 	{
 		NameBox->SetText(FText::FromString(GI->PlayerName));
+		AddressBox->SetText(FText::FromString(GI->LastDirectAddress));
 		ListHandle = GI->OnServerListChanged.AddUObject(this, &UPABMainMenuWidget::RebuildServerList);
 	}
-	// Test helper: -PABMenuPage=1 (play) / 2 (options) opens a page directly.
+	// Test helper: -PABMenuPage=1 (play) / 2 (options) / 3 (direct connect) opens a page directly.
 	int32 StartPage = PageMain;
 	FParse::Value(FCommandLine::Get(), TEXT("PABMenuPage="), StartPage);
-	ApplyPage(FMath::Clamp(StartPage, 0, 2));
+	ApplyPage(FMath::Clamp(StartPage, 0, 3));
 	RebuildServerList();
 }
 
@@ -72,6 +77,23 @@ void UPABMainMenuWidget::CommitName()
 	if (UPABGameInstance* GI = GetGI())
 	{
 		GI->SetPlayerName(NameBox->GetText().ToString());
+	}
+}
+
+void UPABMainMenuWidget::ConnectDirect()
+{
+	CommitName();
+	if (UPABGameInstance* G = GetGI())
+	{
+		G->JoinByAddress(AddressBox->GetText().ToString());
+	}
+}
+
+void UPABMainMenuWidget::OnAddressCommitted(const FText& Text, ETextCommit::Type CommitMethod)
+{
+	if (CommitMethod == ETextCommit::OnEnter && Pages->GetActiveWidgetIndex() == PageDirect)
+	{
+		ConnectDirect();
 	}
 }
 
@@ -108,6 +130,20 @@ void UPABMainMenuWidget::ApplyPage(int32 Page)
 	{
 		Options->Refresh();
 	}
+	else if (Page == PageDirect)
+	{
+		if (UPABGameInstance* G = GetGI())
+		{
+			G->StatusText.Reset();
+		}
+		DirectStatusText->SetText(FText::GetEmpty());
+		if (LocalAddressText)
+		{
+			const FString Local = UPABGameInstance::GetLocalAddress();
+			LocalAddressText->SetText(Local.IsEmpty() ? FText::GetEmpty()
+				: FText::Format(NSLOCTEXT("PAB", "LocalAddress", "Hosting? Friends type your address: {0}"), FText::FromString(Local)));
+		}
+	}
 }
 
 void UPABMainMenuWidget::RebuildServerList()
@@ -119,6 +155,7 @@ void UPABMainMenuWidget::RebuildServerList()
 		return;
 	}
 	StatusText->SetText(FText::FromString(GI->StatusText));
+	DirectStatusText->SetText(FText::FromString(GI->StatusText));
 	RefreshButton->SetButtonEnabled(!GI->bSearching);
 	ServerList->ClearChildren();
 	const bool bEmpty = GI->FoundServers.Num() == 0;
