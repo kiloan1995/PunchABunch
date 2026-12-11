@@ -65,11 +65,12 @@ WATER_MATS = [("Pond", MAT_POND), ("Spillway", MAT_POND), ("Waterfall", MAT_FALL
 WATER_SHALLOW = (0.3, 0.42, 0.55)
 WATER_DEEP = (0.12, 0.15, 0.32)      # dusky lavender-blue, like the moonlit pond in the artboard
 SHORE_FADE = 6.0                     # cm of water depth over which the shore foam fades
-SHORE_FOAM = 0.45
+SHORE_FOAM = 0.25
+POND_SPECULAR = 0.25                # the pond mirrored the bright sky almost white at night
 FALL_COLOUR = (0.45, 0.6, 0.78)     # light blue-lavender, as in the artboard
 
 # Colours (linear multipliers on the pack's textures)
-GRASS_TINT = (0.85, 1.0, 0.8)
+GRASS_TINT = (0.6, 0.78, 0.62)     # a darker, cooler mossy green, as in the artboard
 MOSS_TINT = (0.75, 0.95, 0.7)
 ROCK_TINT = (0.9, 0.84, 1.08)        # the pack's blue-grey cliff, nudged towards the artboard's violet
 CLIFF_DARK = 0.35                    # cliff colour at full darkening (underside)
@@ -805,7 +806,7 @@ def build_water_material():
     _wire(op2, "", op3, "")
     mel.connect_material_property(op3, "", MP.MP_OPACITY)
     mel.connect_material_property(_expr(mat, unreal.MaterialExpressionConstant, -150, 500, r=0.05), "", MP.MP_ROUGHNESS)
-    mel.connect_material_property(_expr(mat, unreal.MaterialExpressionConstant, -150, 550, r=0.6), "", MP.MP_SPECULAR)
+    mel.connect_material_property(_expr(mat, unreal.MaterialExpressionConstant, -150, 550, r=POND_SPECULAR), "", MP.MP_SPECULAR)
     mel.recompile_material(mat)
     eal.save_asset(MAT_POND, only_if_is_dirty=False)
 
