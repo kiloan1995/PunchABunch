@@ -5,12 +5,14 @@
 #include "Blueprint/UserWidget.h"
 #include "PABMenuWidget.generated.h"
 
+class UPABMenuSubsystem;
 class UWidgetAnimation;
 
 /**
- * Master class of every menu. The look is the Widget Blueprint's; this class fades the menu with the
- * Blueprint's FadeIn animation (played forward to show, backward to hide): in when it is added to the screen,
- * and out-switch-in when it changes screens (SwitchMenu). Clicks are ignored while the menu fades out.
+ * Master class of every menu screen and dialog. Each menu is its own Widget Blueprint, added to the viewport
+ * by UPABMenuSubsystem (one instance per class and world: e.g. the one Options screen is reused by the main
+ * menu, the lobby and the pause menu). This class fades the menu with the Blueprint's FadeIn animation
+ * (played forward to show, backward to hide). Clicks are ignored while the menu fades out.
  * Without a FadeIn animation, menus switch instantly.
  */
 UCLASS(Abstract)
@@ -21,8 +23,8 @@ class PUNCHABUNCH_API UPABMenuWidget : public UUserWidget
 public:
 	/** Makes the menu visible and fades it in. */
 	void ShowMenu();
-	/** Fades the menu out, then collapses it. */
-	void HideMenu();
+	/** Fades the menu out, then collapses it and runs OnHidden (at once if it is not on screen). */
+	void HideMenu(TFunction<void()> OnHidden = nullptr);
 	/** True while shown or fading in (false once HideMenu was called). */
 	bool IsMenuShown() const { return bShown; }
 
@@ -31,11 +33,11 @@ protected:
 	virtual void NativeDestruct() override;
 	virtual void OnAnimationFinished_Implementation(const UWidgetAnimation* Animation) override;
 
-	/**
-	 * Switches screens with a fade: the menu fades out, Apply runs, the menu fades back in.
-	 * Runs Apply at once when the menu is not on screen yet (e.g. while it is being set up).
-	 */
-	void SwitchMenu(TFunction<void()> Apply);
+	/** Called by ShowMenu, before the fade-in: refresh what the menu shows. */
+	virtual void NativeOnMenuShown() {}
+
+	/** The owning player's menu stack. */
+	UPABMenuSubsystem* GetMenus() const;
 
 	/** Fade of the whole menu: 0 = hidden, end = fully shown (usually the root widget's render opacity). */
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "PAB Menu", meta = (BindWidgetAnimOptional))
@@ -46,7 +48,7 @@ private:
 
 	void PlayFadeIn();
 	void PlayFadeOut();
-	/** Runs the pending switches, then fades back in or collapses. */
+	/** Collapses the menu and runs the OnHidden callbacks. */
 	void OnFadedOut();
 	bool IsOnScreen() const;
 	/** Where the fade stands, 0 (hidden) .. 1 (shown). */
@@ -56,11 +58,9 @@ private:
 	bool bShown = true;
 	/** Fade state while FadeIn is not playing: 1 after a finished fade-in, 0 after a fade-out. */
 	float FadeAlpha = 0.f;
-	/** Collapse instead of fading back in once the fade-out ends. */
-	bool bHideAfterFade = false;
 	/** Visibility to restore after a fade-out made the menu ignore clicks. */
 	ESlateVisibility VisibleState = ESlateVisibility::SelfHitTestInvisible;
 	bool bInputBlocked = false;
-	/** Screen changes to apply once the fade-out ends, in call order. */
-	TArray<TFunction<void()>> PendingSwitches;
+	/** HideMenu callbacks waiting for the fade-out to end. */
+	TArray<TFunction<void()>> HiddenCallbacks;
 };

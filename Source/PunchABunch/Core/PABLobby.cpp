@@ -12,6 +12,7 @@
 #include "FX/PABMusic.h"
 #include "Net/UnrealNetwork.h"
 #include "UI/PABLobbyWidget.h"
+#include "UI/PABMenuSubsystem.h"
 
 // ============================================================================ Game mode
 
@@ -251,28 +252,32 @@ void APABLobbyPlayerController::BeginPlay()
 	{
 		Music->SetBaseMood(EPABMusicMood::Calm);
 	}
+	FInputModeUIOnly Mode;
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(Mode);
+	// The lobby screen opens in PlayerTick, once the player state says whether we are the host.
+}
+
+void APABLobbyPlayerController::OpenLobbyScreen()
+{
+	const APABPlayerState* PS = GetPlayerState<APABPlayerState>();
 	const UPABAssetLibrary* Assets = UPABAssetSubsystem::Get();
-	if (Assets && Assets->LobbyWidget)
+	UPABMenuSubsystem* Menus = UPABMenuSubsystem::Get(this);
+	if (!PS || !Assets || !Menus)
 	{
-		Widget = CreateWidget<UPABLobbyWidget>(this, Assets->LobbyWidget);
+		return;
 	}
-	if (Widget)
-	{
-		Widget->AddToViewport();
-		FInputModeUIOnly Mode;
-		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		SetInputMode(Mode);
-	}
+	Widget = Cast<UPABLobbyWidget>(Menus->OpenRootMenu(PS->bIsHost ? Assets->LobbyHostWidget : Assets->LobbyClientWidget));
 }
 
 void APABLobbyPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// Viewport widgets outlive this controller on seamless travel into the arena.
-	if (Widget)
+	if (UPABMenuSubsystem* Menus = UPABMenuSubsystem::Get(this))
 	{
-		Widget->RemoveFromParent();
-		Widget = nullptr;
+		Menus->RemoveMenusOf(this);
 	}
+	Widget = nullptr;
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -300,6 +305,10 @@ void APABLobbyPlayerController::PlayerTick(float DeltaTime)
 			bAutoReadySent = true;
 			ServerSetReady(true);
 		}
+	}
+	if (!Widget)
+	{
+		OpenLobbyScreen();
 	}
 	if (Widget)
 	{

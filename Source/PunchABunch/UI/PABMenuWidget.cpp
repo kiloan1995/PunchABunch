@@ -2,6 +2,7 @@
 #include "UI/PABMenuWidget.h"
 
 #include "Animation/WidgetAnimation.h"
+#include "UI/PABMenuSubsystem.h"
 
 namespace
 {
@@ -9,6 +10,11 @@ namespace
 	{
 		return V == ESlateVisibility::Collapsed || V == ESlateVisibility::Hidden;
 	}
+}
+
+UPABMenuSubsystem* UPABMenuWidget::GetMenus() const
+{
+	return UPABMenuSubsystem::Get(GetOwningPlayer());
 }
 
 void UPABMenuWidget::NativeConstruct()
@@ -26,17 +32,16 @@ void UPABMenuWidget::NativeDestruct()
 {
 	// Leave the menu in its final state if it goes away mid-fade.
 	Fade = EFade::None;
-	TArray<TFunction<void()>> Switches = MoveTemp(PendingSwitches);
-	for (TFunction<void()>& Switch : Switches)
-	{
-		Switch();
-	}
 	if (bInputBlocked)
 	{
 		bInputBlocked = false;
-		SetVisibility(bHideAfterFade ? ESlateVisibility::Collapsed : VisibleState);
+		SetVisibility(bShown ? VisibleState : ESlateVisibility::Collapsed);
 	}
-	bHideAfterFade = false;
+	TArray<TFunction<void()>> Callbacks = MoveTemp(HiddenCallbacks);
+	for (TFunction<void()>& Callback : Callbacks)
+	{
+		Callback();
+	}
 	Super::NativeDestruct();
 }
 
@@ -53,55 +58,36 @@ float UPABMenuWidget::GetFadeAlpha() const
 void UPABMenuWidget::ShowMenu()
 {
 	bShown = true;
-	bHideAfterFade = false;
+	HiddenCallbacks.Reset(); // shown again before it was hidden: whatever waited for that no longer applies
 	if (IsHiddenState(GetVisibility()))
 	{
 		SetVisibility(VisibleState);
 		FadeAlpha = FadeIn ? 0.f : 1.f;
 	}
-	if (!IsConstructed())
+	NativeOnMenuShown();
+	if (IsConstructed())
 	{
-		return; // NativeConstruct fades it in
+		PlayFadeIn(); // otherwise NativeConstruct fades it in
 	}
-	if (Fade == EFade::Out && PendingSwitches.Num() > 0)
-	{
-		return; // the switch fades back in by itself
-	}
-	PlayFadeIn();
 }
 
-void UPABMenuWidget::HideMenu()
+void UPABMenuWidget::HideMenu(TFunction<void()> OnHidden)
 {
-	if (!bShown)
+	if (!bShown && !IsOnScreen())
 	{
+		if (OnHidden) { OnHidden(); }
 		return;
 	}
 	bShown = false;
+	if (OnHidden)
+	{
+		HiddenCallbacks.Add(MoveTemp(OnHidden));
+	}
 	if (!IsOnScreen())
 	{
-		if (!IsHiddenState(GetVisibility()))
-		{
-			VisibleState = GetVisibility();
-		}
-		SetVisibility(ESlateVisibility::Collapsed);
+		OnFadedOut();
 		return;
 	}
-	bHideAfterFade = true;
-	PlayFadeOut();
-}
-
-void UPABMenuWidget::SwitchMenu(TFunction<void()> Apply)
-{
-	if (!Apply)
-	{
-		return;
-	}
-	if (!bShown || !IsOnScreen())
-	{
-		Apply();
-		return;
-	}
-	PendingSwitches.Add(MoveTemp(Apply));
 	PlayFadeOut();
 }
 
@@ -141,7 +127,7 @@ void UPABMenuWidget::PlayFadeOut()
 {
 	if (!bInputBlocked)
 	{
-		// Ignore clicks until the next screen fades in.
+		// Ignore clicks while fading out.
 		VisibleState = GetVisibility();
 		bInputBlocked = true;
 		SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -182,31 +168,19 @@ void UPABMenuWidget::OnAnimationFinished_Implementation(const UWidgetAnimation* 
 
 void UPABMenuWidget::OnFadedOut()
 {
-	TArray<TFunction<void()>> Switches = MoveTemp(PendingSwitches);
-	for (TFunction<void()>& Switch : Switches)
-	{
-		Switch();
-	}
-	if (PendingSwitches.Num() > 0)
-	{
-		OnFadedOut(); // a switch queued another one: apply it too while still faded out
-		return;
-	}
-	if (bHideAfterFade)
-	{
-		bHideAfterFade = false;
-		bInputBlocked = false;
-		Fade = EFade::None;
-		SetVisibility(ESlateVisibility::Collapsed);
-		return;
-	}
+	Fade = EFade::None;
 	if (bInputBlocked)
 	{
 		bInputBlocked = false;
-		SetVisibility(VisibleState);
 	}
-	Fade = EFade::In;
-	// Usually called from the fade-out's finish callback: its state is stopped and pending delete,
-	// so PlayAnimation starts a fresh state right away (QueuePlay* would wait for a later widget tick).
-	PlayAnimation(FadeIn, 0.f, 1, EUMGSequencePlayMode::Forward);
+	else if (!IsHiddenState(GetVisibility()))
+	{
+		VisibleState = GetVisibility();
+	}
+	SetVisibility(ESlateVisibility::Collapsed);
+	TArray<TFunction<void()>> Callbacks = MoveTemp(HiddenCallbacks);
+	for (TFunction<void()>& Callback : Callbacks)
+	{
+		Callback();
+	}
 }

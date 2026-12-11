@@ -17,7 +17,8 @@ class UWidgetAnimation;
 
 /**
  * In-game HUD (WBP_PAB_HUD): player cards with hat-lives, phase banner, out-of-bounds edges,
- * scoreboard and the pause menu. Animations: BannerPop (played when the big banner text changes),
+ * scoreboard; opens the pause menu (its own menu, PauseMenuClass) while the controller's menu is open.
+ * Animations: BannerPop (played when the big banner text changes),
  * ScoreboardIn (played when the scoreboard opens).
  */
 UCLASS(Abstract)
@@ -32,6 +33,8 @@ public:
 	TSubclassOf<UPABPlayerCard> CardClass;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB HUD")
 	TSubclassOf<UPABScoreRow> ScoreRowClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PAB HUD")
+	TSubclassOf<UPABPauseMenuWidget> PauseMenuClass;
 
 	/** Banner color when no player's house color applies. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PAB HUD")
@@ -65,8 +68,6 @@ protected:
 	/** Final scoreboard, guests: hold to leave the game (its Progress bar fills while held). */
 	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABButton> LeaveHoldButton;
 
-	UPROPERTY(BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidget)) TObjectPtr<UPABPauseMenuWidget> PauseMenu;
-
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidgetAnimOptional)) TObjectPtr<UWidgetAnimation> BannerPop;
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "PAB HUD", meta = (BindWidgetAnimOptional)) TObjectPtr<UWidgetAnimation> ScoreboardIn;
 
@@ -91,6 +92,7 @@ private:
 	bool bLobbyRequested = false;
 	bool bLeaving = false;
 	bool bScoreboardShown = false;
+	bool bPauseMenuOpen = false;
 	int32 LastCountdownBeat = -1;
 	float FlyTextTime = 0.f;
 	int32 LastPhase = -1;

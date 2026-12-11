@@ -6,6 +6,7 @@
 #include "Core/PABGameUserSettings.h"
 #include "FX/PABAudio.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "UI/PABMenuSubsystem.h"
 #include "UI/PABWidgets.h"
 
 namespace
@@ -84,7 +85,7 @@ void UPABOptionsWidget::NativeOnInitialized()
 		{
 			S->SaveSettings();
 		}
-		if (OnBack) { OnBack(); }
+		if (UPABMenuSubsystem* Menus = GetMenus()) { Menus->PopMenu(); }
 	});
 	ResetButton->OnClickedNative.AddWeakLambda(this, [this]() { ResetDefaults(); });
 	ApplyButton->OnClickedNative.AddWeakLambda(this, [this]() { ApplyGraphics(); });

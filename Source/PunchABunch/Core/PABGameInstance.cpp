@@ -8,10 +8,20 @@
 #include "Core/PABTuning.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "GeneralProjectSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Misc/EngineVersion.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/ScopeLock.h"
+#include "HAL/PlatformProperties.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "PacketHandler.h"
+#include "Misc/EngineVersion.h"
+#include "HAL/PlatformProperties.h"
 #include "Misc/Crc.h"
 #include "Misc/NetworkVersion.h"
 #include "Misc/PackageName.h"
@@ -19,6 +29,7 @@
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
 #include "SocketSubsystem.h"
+#include "UI/PABMenuSubsystem.h"
 #include "UI/SPABPerfStats.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -50,6 +61,8 @@ static const FName HostNameKey(TEXT("PABHOST"));
 static const FName VersionKey(TEXT("PABVERSION"));
 static const FName StrictVersionKey(TEXT("PABSTRICTVERSION"));
 /** URL option a joining client sends its game version in. */
+DEFINE_LOG_CATEGORY_STATIC(LogPABNet, Log, All);
+
 static const TCHAR* VersionOption = TEXT("PABVersion");
 /** Prefix of the PreLogin error for a version mismatch; the host's version follows. */
 static const FString VersionRejectPrefix = TEXT("PABVersionMismatch:");
@@ -68,7 +81,8 @@ void UPABGameInstance::CheckJoinVersion(const FString& Options, FString& ErrorMe
 	const FString ClientVersion = UGameplayStatics::ParseOption(Options, VersionOption);
 	if (ClientVersion != GetGameVersion())
 	{
-		ErrorMessage = VersionRejectPrefix + GetGameVersion();
+		// The host's version on the first line, then its version report (split again in HandleVersionRejection).
+		ErrorMessage = VersionRejectPrefix + GetGameVersion() + GetVersionReport();
 	}
 }
 
@@ -76,6 +90,8 @@ void UPABGameInstance::ShowInfoDialog(const FString& Title, const FString& Messa
 {
 	DialogTitle = Title;
 	DialogMessage = Message;
+	UE_LOG(LogPABNet, Warning, TEXT("Info dialog \"%s\":\n%s"), *Title, *Message);
+	RefreshInfoDialog();
 	OnServerListChanged.Broadcast();
 }
 
@@ -83,15 +99,150 @@ void UPABGameInstance::CloseInfoDialog()
 {
 	DialogTitle.Reset();
 	DialogMessage.Reset();
+	RefreshInfoDialog();
 	OnServerListChanged.Broadcast();
 }
 
-void UPABGameInstance::ShowVersionMismatch(const FString& HostVersion)
+void UPABGameInstance::RefreshInfoDialog()
+{
+	for (ULocalPlayer* LP : GetLocalPlayers())
+	{
+		if (UPABMenuSubsystem* Menus = LP ? LP->GetSubsystem<UPABMenuSubsystem>() : nullptr)
+		{
+			Menus->RefreshInfoDialog();
+		}
+	}
+}
+
+void UPABGameInstance::ShowVersionMismatch(const FString& HostVersion, const FString& HostReport)
 {
 	StatusText = TEXT("That arena runs a different game version.");
-	ShowInfoDialog(TEXT("Different game version"), FString::Printf(
+	FString Message = FString::Printf(
 		TEXT("This arena runs a different version of the game, so you can't join it.\n\nHost version:  %s\nYour version:  %s\n\nYou both need the same version to play together."),
-		HostVersion.IsEmpty() ? TEXT("unknown") : *HostVersion, *GetGameVersion()));
+		HostVersion.IsEmpty() ? TEXT("unknown") : *HostVersion, *GetGameVersion());
+	Message += TEXT("\n\nThis machine:") + GetVersionReport();
+	Message += TEXT("\n\nHost:") + (HostReport.IsEmpty() ? FString(TEXT("\n  (an older build that does not send its versions)")) : HostReport);
+	ShowInfoDialog(TEXT("Different game version"), Message);
+}
+
+FString UPABGameInstance::GetVersionReport()
+{
+	// What the connection handshake and PreLogin compare, as this build sees it. One "\n  Name: value" per line.
+	TStringBuilder<1024> Report;
+	Report.Appendf(TEXT("\n  Game version: %s"), *GetGameVersion());
+	Report.Appendf(TEXT("\n  Engine: %s (%s, %s)"), *FEngineVersion::Current().ToString(),
+		ANSI_TO_TCHAR(FPlatformProperties::IniPlatformName()), LexToString(FApp::GetBuildConfiguration()));
+	Report.Appendf(TEXT("\n  Network version (checksum): %u"), FNetworkVersion::GetLocalNetworkVersion());
+	Report.Appendf(TEXT("\n  Network changelist: %u"), FNetworkVersion::GetNetworkCompatibleChangelist());
+	for (const FCustomVersion& Version : FNetworkVersion::GetNetworkCustomVersions().GetAllVersions())
+	{
+		Report.Appendf(TEXT("\n  %s: %d (compatible from %u)"), *Version.GetFriendlyName().ToString(), Version.Version,
+			FNetworkVersion::GetCompatibleNetworkProtocolVersion(Version.Key));
+	}
+	return Report.ToString();
+}
+
+/**
+ * Collects what the engine only logs about a connection attempt (LogNet), for the direct connect failure dialog:
+ * - the host's network version and runtime features from a rejected handshake ("Server is incompatible with the
+ *   local version of the game: RemoteNetworkVersion=.. vs LocalNetworkVersion=.., RemoteNetworkFeatures=.. vs ..");
+ * - "Initial Connect Diagnostics: Sent 'N' packets in last 'T' seconds, no packets received yet." while nothing
+ *   answers.
+ */
+class FPABConnectLogCapture : public FOutputDevice
+{
+public:
+	virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
+	{
+		static const FName LogNetName(TEXT("LogNet"));
+		if (Category != LogNetName)
+		{
+			return;
+		}
+		if (FCString::Strstr(V, TEXT("RemoteNetworkVersion=")))
+		{
+			FScopeLock Lock(&Mutex);
+			HandshakeLine = V;
+		}
+		else if (const TCHAR* Diag = FCString::Strstr(V, TEXT("Initial Connect Diagnostics: Sent '")))
+		{
+			FScopeLock Lock(&Mutex);
+			DiagnosticPacketsSent += FCString::Atoi(Diag + FCString::Strlen(TEXT("Initial Connect Diagnostics: Sent '")));
+		}
+	}
+	virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+
+	/** Starts a new connection attempt. */
+	void Reset()
+	{
+		FScopeLock Lock(&Mutex);
+		HandshakeLine.Reset();
+		DiagnosticPacketsSent = 0;
+	}
+
+	/** The host's side of a rejected handshake as report lines (empty if none was logged). */
+	FString GetHostReport()
+	{
+		FScopeLock Lock(&Mutex);
+		if (HandshakeLine.IsEmpty())
+		{
+			return FString();
+		}
+		auto Between = [this](const TCHAR* From, const TCHAR* To)
+		{
+			const int32 Start = HandshakeLine.Find(From);
+			if (Start == INDEX_NONE)
+			{
+				return FString(TEXT("?"));
+			}
+			const int32 ValueStart = Start + FCString::Strlen(From);
+			const int32 End = HandshakeLine.Find(To, ESearchCase::CaseSensitive, ESearchDir::FromStart, ValueStart);
+			return HandshakeLine.Mid(ValueStart, End == INDEX_NONE ? MAX_int32 : End - ValueStart).TrimStartAndEnd();
+		};
+		return FString::Printf(TEXT("\n  Network version (checksum): %s\n  Network features: %s (this machine: %s)"),
+			*Between(TEXT("RemoteNetworkVersion="), TEXT(" vs")),
+			*Between(TEXT("RemoteNetworkFeatures="), TEXT(" vs")),
+			*Between(TEXT("LocalNetworkFeatures="), TEXT("\n")));
+	}
+
+	int32 GetDiagnosticPacketsSent() { FScopeLock Lock(&Mutex); return DiagnosticPacketsSent; }
+
+private:
+	FCriticalSection Mutex;
+	FString HandshakeLine;
+	int32 DiagnosticPacketsSent = 0;
+};
+
+void UPABGameInstance::CaptureConnectAttempt(UNetDriver* NetDriver)
+{
+	if (PendingDirectAddress.IsEmpty())
+	{
+		return;
+	}
+	UNetConnection* Conn = NetDriver ? NetDriver->ServerConnection.Get() : nullptr;
+	TStringBuilder<512> Attempt;
+	if (!Conn)
+	{
+		Attempt << TEXT("\n  No connection was opened (the address could not be used or the attempt was cancelled).");
+	}
+	else
+	{
+		const bool bHandshakeDone = Conn->Handler.IsValid() && Conn->Handler->IsFullyInitialized();
+		const bool bHeardBack = bHandshakeDone || Conn->InTotalPackets > 0
+			|| (ConnectLog.IsValid() && !ConnectLog->GetHostReport().IsEmpty());
+		Attempt.Appendf(TEXT("\n  Connection attempt: yes, to %s"), *Conn->LowLevelGetRemoteAddress(true));
+		Attempt.Appendf(TEXT("\n  Host answered: %s"), bHeardBack ? TEXT("yes") : TEXT("no, not a single packet came back"));
+		Attempt.Appendf(TEXT("\n  Handshake: %s"), bHandshakeDone ? TEXT("completed") : TEXT("not completed"));
+		Attempt.Appendf(TEXT("\n  Connection state: %s"), LexToString(Conn->GetConnectionState()));
+		Attempt.Appendf(TEXT("\n  Game packets after the handshake, sent / received: %d / %d (%d / %d bytes)"),
+			Conn->OutTotalPackets, Conn->InTotalPackets, Conn->OutTotalBytes, Conn->InTotalBytes);
+		if (ConnectLog.IsValid() && ConnectLog->GetDiagnosticPacketsSent() > 0)
+		{
+			Attempt.Appendf(TEXT("\n  Handshake packets sent without reply: %d"), ConnectLog->GetDiagnosticPacketsSent());
+		}
+		Attempt.Appendf(TEXT("\n  Time since start: %.1f s"), FPlatformTime::Seconds() - DirectConnectStartTime);
+	}
+	LastConnectAttempt = Attempt.ToString();
 }
 
 uint32 UPABGameInstance::GetNetworkChecksum()
@@ -106,25 +257,39 @@ uint32 UPABGameInstance::GetNetworkChecksum()
 	return Checksum;
 }
 
-void UPABGameInstance::ShowDirectConnectFailure(const FString& Address, const FString& Error)
+void UPABGameInstance::ShowDirectConnectFailure(const FString& Address, const FString& FailureType, const FString& Error)
 {
 	const bool bOutdated = Error.Contains(TEXT("outdated"), ESearchCase::IgnoreCase)
 		|| Error.Contains(TEXT("incompatible"), ESearchCase::IgnoreCase);
+	const FString HostReport = ConnectLog.IsValid() ? ConnectLog->GetHostReport() : FString();
+	FString Message;
+	FString Title;
 	if (bOutdated)
 	{
-		ShowInfoDialog(TEXT("Incompatible game"), FString::Printf(
-			TEXT("The game at %s was reached, but it was built with a different engine version, so you can't play together.\n\nDetails: %s"),
-			*Address, *Error));
-		return;
+		Title = TEXT("Incompatible game");
+		Message = FString::Printf(
+			TEXT("The game at %s was reached, but it was built with a different engine version, so you can't play together."),
+			*Address);
 	}
-	FString Message = FString::Printf(
-		TEXT("Could not reach a game at %s.\n\nCheck the address, make sure your friend is hosting, and that port 7777 (UDP) is open on their side."),
-		*Address);
-	if (!Error.IsEmpty())
+	else
 	{
-		Message += FString::Printf(TEXT("\n\nDetails: %s"), *Error);
+		Title = TEXT("No arena found");
+		Message = FString::Printf(
+			TEXT("Could not reach a game at %s.\n\nCheck the address, make sure your friend is hosting, and that port 7777 (UDP) is open on their side."),
+			*Address);
 	}
-	ShowInfoDialog(TEXT("No arena found"), Message);
+	Message += FString::Printf(TEXT("\n\nEngine error: %s%s%s"), *FailureType, Error.IsEmpty() ? TEXT("") : TEXT(" - "), *Error);
+	Message += TEXT("\n\nConnection:") + (LastConnectAttempt.IsEmpty() ? FString(TEXT("\n  (no details)")) : LastConnectAttempt);
+	Message += TEXT("\n\nThis machine:") + GetVersionReport();
+	if (!HostReport.IsEmpty())
+	{
+		Message += TEXT("\n\nHost (from the handshake):") + HostReport;
+	}
+	else
+	{
+		Message += TEXT("\n\nHost: it sent no versions back.");
+	}
+	ShowInfoDialog(Title, Message);
 }
 
 bool UPABGameInstance::HandleVersionRejection(const FString& Error)
@@ -134,7 +299,16 @@ bool UPABGameInstance::HandleVersionRejection(const FString& Error)
 	{
 		return false;
 	}
-	ShowVersionMismatch(Error.Mid(At + VersionRejectPrefix.Len()).TrimStartAndEnd());
+	const FString Rest = Error.Mid(At + VersionRejectPrefix.Len());
+	FString HostVersion = Rest;
+	FString HostReport;
+	const int32 LineEnd = Rest.Find(TEXT("\n"));
+	if (LineEnd != INDEX_NONE)
+	{
+		HostVersion = Rest.Left(LineEnd);
+		HostReport = Rest.Mid(LineEnd);
+	}
+	ShowVersionMismatch(HostVersion.TrimStartAndEnd(), HostReport);
 	return true;
 }
 
@@ -148,6 +322,21 @@ void UPABGameInstance::Init()
 	// blocked cross-platform play. Keep the engine's network protocol versions, which must really match.
 	FNetworkVersion::GetLocalNetworkVersionOverride.BindStatic(&UPABGameInstance::GetNetworkChecksum);
 	FNetworkVersion::InvalidateNetworkChecksum();
+#if !UE_BUILD_SHIPPING
+	// Development builds log networking in detail, so a failed join can be read from the log.
+	for (const TCHAR* Category : { TEXT("LogNet"), TEXT("LogNetVersion"), TEXT("LogHandshake"), TEXT("LogOnline"), TEXT("LogOnlineSession"), TEXT("LogPABLoading"), TEXT("LogPABNet") })
+	{
+		if (GEngine)
+		{
+			GEngine->Exec(nullptr, *FString::Printf(TEXT("Log %s Verbose"), Category));
+		}
+	}
+#endif
+	ConnectLog = MakeShared<FPABConnectLogCapture>();
+	if (GLog)
+	{
+		GLog->AddOutputDevice(ConnectLog.Get());
+	}
 	LoadProfile();
 	const UPABTuning* T = UPABTuning::Get();
 	MatchSettings.Rounds = T->TournamentRounds;
@@ -251,6 +440,11 @@ void UPABGameInstance::OnStart()
 void UPABGameInstance::Shutdown()
 {
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+	if (GLog && ConnectLog.IsValid())
+	{
+		GLog->RemoveOutputDevice(ConnectLog.Get());
+	}
+	ConnectLog.Reset();
 	if (PerfStats.IsValid())
 	{
 		if (UGameViewportClient* Viewport = GetGameViewportClient())
@@ -347,9 +541,25 @@ FString UPABGameInstance::GetArenaMapForRound(int32 Round) const
 	return Arenas.Num() > 0 ? Arenas[FMath::Abs(Round) % Arenas.Num()].Map : GetLobbyMap();
 }
 
+void UPABGameInstance::CancelPendingJoin()
+{
+	// While a join is still connecting, the world counts as a client: opening the lobby as a listen server
+	// then spawns no game mode and the local login fails fatally ("Couldn't spawn player").
+	// The address is cleared first, so a failure the cancel may report shows no "No arena found" dialog.
+	const FString Abandoned = MoveTemp(PendingDirectAddress);
+	PendingDirectAddress.Reset();
+	FWorldContext* Context = GetWorldContext();
+	if (GEngine && Context && Context->PendingNetGame)
+	{
+		UE_LOG(LogPABNet, Log, TEXT("Cancelling the pending join%s"),
+			Abandoned.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" to %s"), *Abandoned));
+		GEngine->CancelPending(Context->World());
+	}
+}
+
 void UPABGameInstance::HostGame()
 {
-	PendingDirectAddress.Reset();
+	CancelPendingJoin();
 	IOnlineSessionPtr Sessions = GetSessions();
 	if (!Sessions.IsValid())
 	{
@@ -448,6 +658,7 @@ void UPABGameInstance::OnFindSessionsComplete(bool bSuccess)
 
 void UPABGameInstance::JoinServer(int32 Index)
 {
+	CancelPendingJoin();
 	IOnlineSessionPtr Sessions = GetSessions();
 	if (!Sessions.IsValid() || !Search.IsValid() || !Search->SearchResults.IsValidIndex(Index))
 	{
@@ -458,7 +669,7 @@ void UPABGameInstance::JoinServer(int32 Index)
 		const FPABServerEntry& Entry = FoundServers[Index];
 		if (Entry.bRequiresSameVersion && Entry.Version != GetGameVersion())
 		{
-			ShowVersionMismatch(Entry.Version);
+			ShowVersionMismatch(Entry.Version, FString());
 			return;
 		}
 	}
@@ -519,7 +730,14 @@ bool UPABGameInstance::JoinByAddress(const FString& Address)
 			Sessions->DestroySession(NAME_GameSession);
 		}
 	}
+	CancelPendingJoin();
 	PendingDirectAddress = Clean;
+	LastConnectAttempt.Reset();
+	DirectConnectStartTime = FPlatformTime::Seconds();
+	if (ConnectLog.IsValid())
+	{
+		ConnectLog->Reset();
+	}
 	TravelToSession(Clean);
 	StatusText = FString::Printf(TEXT("Connecting to %s..."), *Clean);
 	OnServerListChanged.Broadcast();
@@ -570,6 +788,9 @@ void UPABGameInstance::LeaveToMenu()
 void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error)
 {
 	bMatchInProgress = false;
+	UE_LOG(LogPABNet, Warning, TEXT("Network failure %s: %s%s"), ENetworkFailure::ToString(FailureType), *Error,
+		PendingDirectAddress.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (direct connect to %s)"), *PendingDirectAddress));
+	CaptureConnectAttempt(NetDriver);
 	const FString DirectAddress = PendingDirectAddress;
 	PendingDirectAddress.Reset();
 	if (!HandleVersionRejection(Error))
@@ -577,7 +798,7 @@ void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver
 		StatusText = FString::Printf(TEXT("Connection lost: %s"), *Error);
 		if (!DirectAddress.IsEmpty())
 		{
-			ShowDirectConnectFailure(DirectAddress, Error);
+			ShowDirectConnectFailure(DirectAddress, ENetworkFailure::ToString(FailureType), Error);
 		}
 	}
 	if (IOnlineSessionPtr Sessions = GetSessions())
@@ -592,6 +813,9 @@ void UPABGameInstance::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver
 void UPABGameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error)
 {
 	bMatchInProgress = false;
+	UE_LOG(LogPABNet, Warning, TEXT("Travel failure %s: %s%s"), ETravelFailure::ToString(FailureType), *Error,
+		PendingDirectAddress.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (direct connect to %s)"), *PendingDirectAddress));
+	CaptureConnectAttempt(World ? World->GetNetDriver() : nullptr);
 	const FString DirectAddress = PendingDirectAddress;
 	PendingDirectAddress.Reset();
 	if (!HandleVersionRejection(Error))
@@ -599,7 +823,7 @@ void UPABGameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type F
 		StatusText = FString::Printf(TEXT("Travel failed: %s"), *Error);
 		if (!DirectAddress.IsEmpty())
 		{
-			ShowDirectConnectFailure(DirectAddress, Error);
+			ShowDirectConnectFailure(DirectAddress, ETravelFailure::ToString(FailureType), Error);
 		}
 	}
 }

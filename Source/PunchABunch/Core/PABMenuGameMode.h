@@ -24,6 +24,7 @@ class PUNCHABUNCH_API APABMenuPlayerController : public APlayerController
 public:
 	APABMenuPlayerController();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
 	UPROPERTY(Transient) TObjectPtr<UPABMainMenuWidget> Menu;
 };

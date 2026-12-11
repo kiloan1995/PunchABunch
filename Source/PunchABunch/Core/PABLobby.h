@@ -75,6 +75,9 @@ public:
 	void LeaveLobby();
 
 private:
+	/** Opens the host or guest lobby screen (needs the player state). */
+	void OpenLobbyScreen();
+
 	UPROPERTY(Transient) TObjectPtr<UPABLobbyWidget> Widget;
 	bool bNameSent = false;
 	bool bAutoReadySent = false;

@@ -69,11 +69,13 @@ public:
 	/** Server list, status text or info dialog changed. */
 	FOnServerListChanged OnServerListChanged;
 
-	/** Info dialog the main menu shows with an OK button (kept across map loads until dismissed). */
+	/** Info dialog with an OK button (WBP_PAB_Dialog via UPABMenuSubsystem; kept across map loads until dismissed). */
 	FString DialogTitle;
 	FString DialogMessage;
 	void ShowInfoDialog(const FString& Title, const FString& Message);
 	void CloseInfoDialog();
+	/** Shows or hides the dialog widget of every local player to match DialogTitle / DialogMessage. */
+	void RefreshInfoDialog();
 
 	/** This build's game version: Project Settings > Description > Project Version. */
 	static FString GetGameVersion();
@@ -81,6 +83,8 @@ public:
 	static void CheckJoinVersion(const FString& Options, FString& ErrorMessage);
 
 	void HostGame();
+	/** Stops a join that is still connecting (a new host or join replaces it). */
+	void CancelPendingJoin();
 	void RefreshServers();
 	void JoinServer(int32 Index);
 	/**
@@ -120,8 +124,14 @@ private:
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
 	/** Turns a version rejection from the host into the info dialog. True if Error was one. */
 	bool HandleVersionRejection(const FString& Error);
-	void ShowVersionMismatch(const FString& HostVersion);
-	void ShowDirectConnectFailure(const FString& Address, const FString& Error);
+	/** HostReport: the host's GetVersionReport lines, sent with its rejection (empty from older hosts). */
+	void ShowVersionMismatch(const FString& HostVersion, const FString& HostReport);
+	/** Notes how far a direct connect got (connection, answer, handshake, packets) for the failure dialog. */
+	void CaptureConnectAttempt(UNetDriver* NetDriver);
+	/** FailureType: the engine's ENetworkFailure / ETravelFailure name; Error: its message. */
+	void ShowDirectConnectFailure(const FString& Address, const FString& FailureType, const FString& Error);
+	/** "\n  Name: value" lines for the join failure dialogs: game, engine and network protocol versions of this build. */
+	static FString GetVersionReport();
 	/** Engine network compatibility checksum without the platform-specific changelist (see Init). */
 	static uint32 GetNetworkChecksum();
 	/** Map loads clear the viewport, so the perf readout is added again after each one. */
@@ -135,6 +145,11 @@ private:
 
 	TSharedPtr<SPABPerfStats> PerfStats;
 	FDelegateHandle PostLoadMapHandle;
+	/** What the engine only logs about a connection attempt (host versions from the handshake, unanswered packets). */
+	TSharedPtr<class FPABConnectLogCapture> ConnectLog;
+	/** CaptureConnectAttempt's lines for the last failed direct connect. */
+	FString LastConnectAttempt;
+	double DirectConnectStartTime = 0.0;
 
 
 	TSharedPtr<FOnlineSessionSearch> Search;

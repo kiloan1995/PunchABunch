@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/PABMenuWidget.h"
 #include "PABOptionsWidget.generated.h"
 
 class UPABButton;
@@ -12,23 +12,19 @@ class UTextBlock;
 class UWidgetSwitcher;
 
 /**
- * Graphics & audio settings (WBP_PAB_Options). Used by the main menu, the lobby and the pause menu.
+ * Graphics & audio settings (WBP_PAB_Options): one menu, opened through UPABMenuSubsystem by the main menu,
+ * the lobby and the pause menu. Back saves and returns to the menu below.
  * The tabs switch the Pages switcher: 0 Video, 1 Quality, 2 Audio, 3 Controls (WBP_PAB_KeyBinding rows).
  */
 UCLASS(Abstract)
-class PUNCHABUNCH_API UPABOptionsWidget : public UUserWidget
+class PUNCHABUNCH_API UPABOptionsWidget : public UPABMenuWidget
 {
 	GENERATED_BODY()
 
-public:
-	/** Called when the player presses Back (settings are already saved). */
-	TFunction<void()> OnBack;
-
-	/** Re-read the current settings into the controls (call when showing the screen). */
-	void Refresh();
-
 protected:
 	virtual void NativeOnInitialized() override;
+	/** Re-reads the current settings into the controls. */
+	virtual void NativeOnMenuShown() override { Refresh(); }
 
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UWidgetSwitcher> Pages;
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> TabVideo;
@@ -63,6 +59,7 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "PAB Options", meta = (BindWidget)) TObjectPtr<UPABButton> ApplyButton;
 
 private:
+	void Refresh();
 	void ShowTab(int32 Tab);
 	void ApplyGraphics();
 	void ResetDefaults();

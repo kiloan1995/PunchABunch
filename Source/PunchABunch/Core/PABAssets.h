@@ -9,10 +9,12 @@
 #include "Subsystems/EngineSubsystem.h"
 #include "PABAssets.generated.h"
 
+class UPABDialogWidget;
 class UPABHUDWidget;
 class UPABLoadingScreenWidget;
 class UPABLobbyWidget;
 class UPABMainMenuWidget;
+class UPABOptionsWidget;
 class UMaterialInterface;
 class USoundBase;
 class UStaticMesh;
@@ -107,10 +109,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UPABMainMenuWidget> MainMenuWidget;
 
+	/** Lobby screen of the host (rules, Start) and of the guests (Ready); the lobby controller opens the one for its role. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TSubclassOf<UPABLobbyWidget> LobbyWidget;
+	TSubclassOf<UPABLobbyWidget> LobbyHostWidget;
 
-	/** In-game HUD, with the pause menu inside. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UPABLobbyWidget> LobbyClientWidget;
+
+	/** Settings menu, shared by the main menu, the lobby and the pause menu. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UPABOptionsWidget> OptionsWidget;
+
+	/** Info dialog (title, message, OK) shown over every menu. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UPABDialogWidget> DialogWidget;
+
+	/** In-game HUD; its PauseMenuClass is the pause menu. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UPABHUDWidget> HUDWidget;
 

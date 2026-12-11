@@ -17,6 +17,7 @@
 #include "InputMappingContext.h"
 #include "Player/PABRider.h"
 #include "UI/PABHUDWidget.h"
+#include "UI/PABMenuSubsystem.h"
 
 APABPlayerController::APABPlayerController()
 {
@@ -144,11 +145,16 @@ void APABPlayerController::BeginPlay()
 void APABPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UPABGameUserSettings::OnKeyBindingsChanged.Remove(KeyBindingsHandle);
-	// Viewport widgets outlive this controller on seamless travel (e.g. back to the lobby): take the HUD with us.
+	// Viewport widgets outlive this controller on seamless travel (e.g. back to the lobby): take the HUD
+	// and the menus (pause, options) with us.
 	if (HUDWidget)
 	{
 		HUDWidget->RemoveFromParent();
 		HUDWidget = nullptr;
+	}
+	if (UPABMenuSubsystem* Menus = UPABMenuSubsystem::Get(this))
+	{
+		Menus->RemoveMenusOf(this);
 	}
 	Super::EndPlay(EndPlayReason);
 }

@@ -55,7 +55,10 @@ OBJECTS = {
 # is designed in these Blueprints (/Game/PAB/UI/Widgets); they are cooked through this reference.
 WIDGETS = {
     "main_menu_widget": "/Game/PAB/UI/Widgets/WBP_PAB_MainMenu",
-    "lobby_widget": "/Game/PAB/UI/Widgets/WBP_PAB_Lobby",
+    "lobby_host_widget": "/Game/PAB/UI/Widgets/WBP_PAB_LobbyHost",
+    "lobby_client_widget": "/Game/PAB/UI/Widgets/WBP_PAB_LobbyClient",
+    "options_widget": "/Game/PAB/UI/Widgets/WBP_PAB_Options",
+    "dialog_widget": "/Game/PAB/UI/Widgets/WBP_PAB_Dialog",
     "hud_widget": "/Game/PAB/UI/Widgets/WBP_PAB_HUD",
     "loading_screen_widget": "/Game/PAB/UI/Widgets/WBP_PAB_LoadingScreen",
 }

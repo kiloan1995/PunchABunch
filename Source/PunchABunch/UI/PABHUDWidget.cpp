@@ -11,6 +11,7 @@
 #include "Gadgets/PABGadgets.h"
 #include "Player/PABPlayerController.h"
 #include "Player/PABRider.h"
+#include "UI/PABMenuSubsystem.h"
 #include "UI/PABPauseMenuWidget.h"
 #include "UI/PABRowWidgets.h"
 #include "UI/PABWidgets.h"
@@ -55,7 +56,6 @@ void UPABHUDWidget::NativeOnInitialized()
 	LeaveHoldButton->SetProgress(0.f);
 	ScorePanel->SetVisibility(ESlateVisibility::Collapsed);
 	OutOfBounds->SetRenderOpacity(0.f);
-	PauseMenu->SetVisibility(ESlateVisibility::Collapsed);
 	SetBanner(FString(), FString(), BannerColor);
 }
 
@@ -377,15 +377,19 @@ void UPABHUDWidget::UpdateHUD(float DeltaTime)
 	const bool bShowScores = PC->IsScoreboardHeld() || GS->Phase == EPABPhase::RoundEnd || GS->Phase == EPABPhase::MatchEnd;
 	UpdateScoreboard(bShowScores);
 	UpdateLeaveHold(DeltaTime);
-	if (PC->IsMenuOpen() != PauseMenu->IsMenuShown())
+	if (PC->IsMenuOpen() != bPauseMenuOpen)
 	{
-		if (PC->IsMenuOpen())
+		bPauseMenuOpen = PC->IsMenuOpen();
+		if (UPABMenuSubsystem* Menus = UPABMenuSubsystem::Get(PC))
 		{
-			PauseMenu->Open();
-		}
-		else
-		{
-			PauseMenu->HideMenu();
+			if (bPauseMenuOpen)
+			{
+				Menus->OpenRootMenu(PauseMenuClass);
+			}
+			else
+			{
+				Menus->CloseAllMenus();
+			}
 		}
 	}
 }
